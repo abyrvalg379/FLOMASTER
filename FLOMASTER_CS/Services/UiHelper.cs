@@ -18,6 +18,37 @@ namespace FLOMASTER.Services
             { ".blend", ".spp", ".ma", ".mb", ".hip", ".hipl", ".hipnc", ".nk" };
 
         /// <summary>
+        /// Режим записи хоткея — первым делом в PreviewKeyDown окна, ДО Esc-слоёв:
+        /// Esc — отмена, валидное сочетание — записать, только модификатор — ждать,
+        /// прочее — подсказка. true = событие съедено (e.Handled выставлен).
+        /// </summary>
+        public static bool HandleHotkeyRecordingPreview(ViewModels.MainViewModel vm, KeyEventArgs e)
+        {
+            if (!vm.HotkeyRecording) return false;
+            // под зажатым Alt реальная клавиша приезжает в SystemKey
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (key == Key.Escape)
+            {
+                vm.HotkeyRecording = false;
+                vm.StatusText = "Hotkey unchanged";
+            }
+            else
+            {
+                var combo = HotkeyParser.FromWpf(key, Keyboard.Modifiers);
+                if (combo != null)
+                {
+                    vm.Hotkey = combo;
+                    vm.HotkeyRecording = false;
+                    vm.StatusText = $"Hotkey set to {vm.Hotkey}";
+                }
+                else if (!HotkeyParser.IsModifierKey(key))
+                    vm.StatusText = "Use a modifier (Ctrl/Alt/Shift/Win) + letter, digit or F1–F12";
+            }
+            e.Handled = true;
+            return true;
+        }
+
+        /// <summary>
         /// Тематический диалог ввода (замена серого VB InputBox). Возвращает строку
         /// или null при отмене. Enter = OK, Esc = отмена.
         /// </summary>

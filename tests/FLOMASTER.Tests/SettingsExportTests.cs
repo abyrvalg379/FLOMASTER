@@ -40,5 +40,18 @@ namespace FLOMASTER.Tests
             Assert.Equal(2, loaded.ProjectRoots.Count);
             Assert.Equal(@"D:\projects", loaded.ProjectRoots[1]);
         }
+
+        [Fact]
+        public void RoundTrip_KeepsHotkey()
+        {
+            var export = new SettingsExport { Hotkey = "Ctrl+Shift+P", HotkeyEnabled = false };
+            var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+            var json = JsonSerializer.Serialize(export, options);
+            var loaded = JsonSerializer.Deserialize<SettingsExport>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            Assert.Equal("Ctrl+Shift+P", loaded.Hotkey);
+            Assert.False(loaded.HotkeyEnabled);
+            // старые экспорты поля не несут — дефолт «пусто» = «не трогать текущее»
+            Assert.Equal("", new SettingsExport().Hotkey);
+        }
     }
 }

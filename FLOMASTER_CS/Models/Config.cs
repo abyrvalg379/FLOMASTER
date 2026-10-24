@@ -15,8 +15,12 @@ namespace FLOMASTER.Models
         public bool AnimationEnabled { get; set; } = true;
         public bool TopMostEnabled { get; set; } = false;
         public bool CheckUpdates { get; set; } = true;
-        /// <summary>Глобальный хоткей Ctrl+Alt+F: показать/спрятать лаунчер поверх всего.</summary>
+        /// <summary>Глобальный хоткей: показать/спрятать лаунчер поверх всего.</summary>
         public bool HotkeyEnabled { get; set; } = true;
+
+        /// <summary>Сочетание глобального хоткея в каноническом виде («Ctrl+Alt+F» — дефолт).
+        /// Битая строка при старте откатывается к дефолту (HotkeyService). Едет в SettingsExport.</summary>
+        public string Hotkey { get; set; } = "Ctrl+Alt+F";
 
         /// <summary>Авто-английская раскладка в DCC (Houdini/Maya): фоновый сторож DccEnLayout.
         /// Преференс едет в SettingsExport; машинный эффект (exe в %LOCALAPPDATA%, HKCU Run,
@@ -29,7 +33,7 @@ namespace FLOMASTER.Models
         /// <summary>Оверлей поверх всех окон (отключается, если мешает).</summary>
         public bool OverlayTopmost { get; set; } = true;
 
-        /// <summary>Ctrl+Alt+F открывает полноэкранный дашборд (false — маленькое окно).</summary>
+        /// <summary>Хоткей открывает полноэкранный дашборд (false — маленькое окно).</summary>
         public bool HotkeyOpensDashboard { get; set; } = true;
 
         /// <summary>При старте показывать полноэкранный дашборд (false — маленькое окно).</summary>
@@ -138,8 +142,10 @@ namespace FLOMASTER.Models
         public bool AnimationEnabled { get; set; } = true;
         public bool TopMostEnabled { get; set; } = false;
         public bool CheckUpdates { get; set; } = true;
-        /// <summary>Глобальный хоткей Ctrl+Alt+F: показать/спрятать лаунчер поверх всего.</summary>
+        /// <summary>Глобальный хоткей: показать/спрятать лаунчер поверх всего.</summary>
         public bool HotkeyEnabled { get; set; } = true;
+        /// <summary>Сочетание глобального хоткея. Пустое (экспорты до этой версии) не трогает текущее.</summary>
+        public string Hotkey { get; set; } = "";
         /// <summary>Nullable: экспорты до v2.6.2 поля не несут — null не трогает текущее состояние
         /// (bool-false молча выключал бы включённый сторож при импорте старого файла).</summary>
         public bool? EnLayoutEnabled { get; set; }

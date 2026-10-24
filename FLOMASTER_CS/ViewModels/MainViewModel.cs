@@ -73,6 +73,7 @@ namespace FLOMASTER.ViewModels
         public ICommand ImportSettingsCommand { get; private set; }
         public ICommand SetSyncFolderCommand { get; private set; }
         public ICommand SyncImportCommand { get; private set; }
+        public ICommand ToggleHotkeyRecordCommand { get; private set; }
 
         private readonly IConfigStore _store;
         private readonly IOcioService _ocio;
@@ -85,6 +86,8 @@ namespace FLOMASTER.ViewModels
             _ocio = ocio;
             _launch = launch;
             _config = _store.Load();
+            // битое сочетание (ручная правка конфига) — откат к дефолту, чтобы UI и сервис не расходились
+            if (Services.HotkeyParser.Parse(_config.Hotkey) == null) _config.Hotkey = Services.HotkeyParser.Default;
             Logger.Log("ViewModel", "Config loaded", "info");
             UpdateService.CleanupOldInstall();
             StartUpdateCheck();
@@ -104,7 +107,7 @@ namespace FLOMASTER.ViewModels
             PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName is nameof(SelectedTheme) or nameof(AnimationEnabled) or nameof(TopMostEnabled)
-                    or nameof(CheckUpdatesEnabled) or nameof(HotkeyEnabled) or nameof(EnLayoutEnabled))
+                    or nameof(CheckUpdatesEnabled) or nameof(HotkeyEnabled) or nameof(Hotkey) or nameof(EnLayoutEnabled))
                     ScheduleSyncPush();
             };
             _syncPushTimer.Tick += (_, _) => { _syncPushTimer.Stop(); if (_syncDirty) PushSyncNow(); };
@@ -144,6 +147,7 @@ namespace FLOMASTER.ViewModels
             ImportSettingsCommand = new RelayCommand(_ => ImportSettings());
             SetSyncFolderCommand = new RelayCommand(_ => SetSyncFolder());
             SyncImportCommand = new RelayCommand(_ => ImportSyncedSettings(), _ => SyncPendingVisible);
+            ToggleHotkeyRecordCommand = new RelayCommand(_ => HotkeyRecording = !HotkeyRecording);
 
             // Init state
             _selectedTheme = ThemeManager.GetTheme(_config.Theme).Name;
@@ -425,7 +429,7 @@ namespace FLOMASTER.ViewModels
             }
         }
 
-        /// <summary>Ctrl+Alt+F открывает полноэкранный дашборд (false — маленькое окно).</summary>
+        /// <summary>Хоткей открывает полноэкранный дашборд (false — маленькое окно).</summary>
         public bool HotkeyOpensDashboard
         {
             get => _config.HotkeyOpensDashboard;
@@ -462,7 +466,7 @@ namespace FLOMASTER.ViewModels
             }
         }
 
-        /// <summary>Глобальный хоткей Ctrl+Alt+F (регистрация — в HotkeyService).</summary>
+        /// <summary>Глобальный хоткей (регистрация — в HotkeyService).</summary>
         public bool HotkeyEnabled
         {
             get => _config.HotkeyEnabled;
@@ -471,10 +475,47 @@ namespace FLOMASTER.ViewModels
                 _config.HotkeyEnabled = value;
                 _store.Save(_config);
                 OnPropertyChanged();
-                StatusText = value ? "Global hotkey on (Ctrl+Alt+F)" : "Global hotkey off";
+                StatusText = value ? $"Global hotkey on ({Hotkey})" : "Global hotkey off";
                 Logger.Log("Hotkey", $"Global hotkey {(value ? "enabled" : "disabled")}", "info");
             }
         }
+
+        /// <summary>Сочетание глобального хоткея (канонический вид, парсинг — HotkeyParser).
+        /// Сеттер канонизирует и молча игнорирует не-сочетания.</summary>
+        public string Hotkey
+        {
+            get => _config.Hotkey;
+            set
+            {
+                var spec = Services.HotkeyParser.Parse(value);
+                if (spec == null) return;
+                if (spec.Value.Display != _config.Hotkey)
+                {
+                    _config.Hotkey = spec.Value.Display;
+                    _store.Save(_config);
+                    Logger.Log("Hotkey", $"Hotkey set to {spec.Value.Display}", "info");
+                }
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HotkeyButtonLabel));
+                OnPropertyChanged(nameof(HotkeyOpensDashboardLabel));
+            }
+        }
+
+        private bool _hotkeyRecording;
+        /// <summary>Режим записи сочетания: кнопка в обоих окнах ждёт нажатия, Esc — отмена.
+        /// UI-состояние, не в конфиге.</summary>
+        public bool HotkeyRecording
+        {
+            get => _hotkeyRecording;
+            set
+            {
+                if (SetProperty(ref _hotkeyRecording, value))
+                    OnPropertyChanged(nameof(HotkeyButtonLabel));
+            }
+        }
+
+        public string HotkeyButtonLabel => HotkeyRecording ? "Press keys…" : Hotkey;
+        public string HotkeyOpensDashboardLabel => $"{Hotkey} opens dashboard";
 
         /// <summary>Авто-английская раскладка в DCC (деплой сторожа — в EnLayoutService).</summary>
         public bool EnLayoutEnabled
@@ -1319,6 +1360,7 @@ namespace FLOMASTER.ViewModels
             TopMostEnabled = TopMostEnabled,
             CheckUpdates = CheckUpdatesEnabled,
             HotkeyEnabled = HotkeyEnabled,
+            Hotkey = Hotkey,
             EnLayoutEnabled = EnLayoutEnabled,
             Profiles = _config.Profiles.Select(p => new Profile
             {
@@ -1370,6 +1412,8 @@ namespace FLOMASTER.ViewModels
             TopMostEnabled = export.TopMostEnabled;
             CheckUpdatesEnabled = export.CheckUpdates;
             HotkeyEnabled = export.HotkeyEnabled;
+            // пустое = экспорт до этой версии поля не нёс — не трогаем текущее сочетание
+            if (!string.IsNullOrEmpty(export.Hotkey)) Hotkey = export.Hotkey;
             // nullable: экспорты до v2.6.2 поля не несут — null не трогает включённый сторож
             if (export.EnLayoutEnabled.HasValue) EnLayoutEnabled = export.EnLayoutEnabled.Value;
             _store.Save(_config);
@@ -1494,13 +1538,48 @@ namespace FLOMASTER.ViewModels
         {
             var dialog = new System.Windows.Forms.FolderBrowserDialog { Description = "Select a folder containing projects" };
             if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
-            var path = dialog.SelectedPath;
-            if (_config.ProjectRoots.Contains(path)) { StatusText = "Project folder already added"; return; }
+            TryAddProjectRoot(dialog.SelectedPath);
+        }
+
+        /// <summary>Кнопка «+» строки в браузере дашборда: добавить папку, не заходя в неё.</summary>
+        public bool AddProjectRootFromBrowser(string path)
+        {
+            var added = TryAddProjectRoot(path);
+            // новый корень сразу выбирается: Projects покажет его файлы без лишнего клика
+            if (added && ProjectRoots.Contains(path)) SelectedBrowserRoot = path;
+            return added;
+        }
+
+        /// <summary>Ядро добавления корня: дедуп, сохранение, статус. false = уже был в списке.</summary>
+        private bool TryAddProjectRoot(string path)
+        {
+            path = (path ?? "").Trim();
+            if (path == "" || !Directory.Exists(path)) { StatusText = "Folder not found"; return false; }
+            if (_config.ProjectRoots.Contains(path)) { StatusText = "Project folder already added"; return false; }
             _config.ProjectRoots.Add(path);
             _store.Save(_config);
             RefreshProjectRoots();
-            StatusText = $"Project folder added: {Path.GetFileName(path)}";
+            StatusText = $"Project folder added: {Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar))}";
             Logger.Log("Browser", $"Project root added: {path}", "info");
+            return true;
+        }
+
+        /// <summary>Реордер корней драг-н-дропом чипов в дашборде: принимает полный новый
+        /// порядок, персистит в конфиг и доводит ObservableCollection до него Move-ами
+        /// (CollectionChanged сам пушит в папку-синк и перестраивает чипы окна).</summary>
+        public void ReorderProjectRoots(IEnumerable<string> order)
+        {
+            var list = order.ToList();
+            if (list.Count != _config.ProjectRoots.Count || list.Any(p => !_config.ProjectRoots.Contains(p))) return;
+            if (list.SequenceEqual(_config.ProjectRoots)) return; // ничего не поменяли
+            _config.ProjectRoots = list;
+            _store.Save(_config);
+            for (var i = 0; i < list.Count; i++)
+            {
+                var idx = ProjectRoots.IndexOf(list[i]);
+                if (idx >= 0 && idx != i) ProjectRoots.Move(idx, i);
+            }
+            Logger.Log("Browser", "Project roots reordered", "info");
         }
 
         private void RemoveProjectRoot(string? path)

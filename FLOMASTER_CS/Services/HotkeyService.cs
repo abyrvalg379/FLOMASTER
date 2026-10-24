@@ -5,15 +5,14 @@ using FLOMASTER.ViewModels;
 namespace FLOMASTER.Services
 {
     /// <summary>
-    /// Глобальный хоткей Ctrl+Alt+F на уровне приложения: message-only окно вместо
-    /// hwnd главного окна — работает и когда главное окно не создано (старт с дашборда).
-    /// HotkeyOpensDashboard — тоггл дашборда, иначе тоггл маленького окна.
+    /// Глобальный хоткей (сочетание настраивается, дефолт Ctrl+Alt+F) на уровне приложения:
+    /// message-only окно вместо hwnd главного окна — работает и когда главное окно не создано
+    /// (старт с дашборда). HotkeyOpensDashboard — тоггл дашборда, иначе тоггл маленького окна.
     /// </summary>
     public class HotkeyService : IDisposable
     {
         private const int HOTKEY_ID = 0xF10;
         private const int WM_HOTKEY = 0x0312;
-        private const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_NOREPEAT = 0x4000, VK_F = 0x46;
         private static readonly IntPtr HwndMessage = new IntPtr(-3);
 
         private readonly MainViewModel _vm;
@@ -40,14 +39,15 @@ namespace FLOMASTER.Services
             };
             _source = new HwndSource(parameters);
 
-            Apply(_vm.HotkeyEnabled);
+            Apply();
             _vm.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName == nameof(MainViewModel.HotkeyEnabled)) Apply(_vm.HotkeyEnabled);
+                if (e.PropertyName is nameof(MainViewModel.HotkeyEnabled) or nameof(MainViewModel.Hotkey))
+                    Apply();
             };
         }
 
-        private void Apply(bool enabled)
+        private void Apply()
         {
             if (_source == null) return;
             if (_registered)
@@ -55,14 +55,17 @@ namespace FLOMASTER.Services
                 UnregisterHotKey(_source.Handle, HOTKEY_ID);
                 _registered = false;
             }
-            if (enabled)
-            {
-                // MOD_NOREPEAT: автоповтор клавиатуры не дёргает тоггл
-                _registered = RegisterHotKey(_source.Handle, HOTKEY_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_F);
-                Logger.Log("Hotkey",
-                    _registered ? "Registered Ctrl+Alt+F" : "RegisterHotKey failed (combination busy?)",
-                    _registered ? "info" : "warn");
-            }
+            if (!_vm.HotkeyEnabled) return;
+
+            var raw = _vm.Hotkey ?? "";
+            var spec = HotkeyParser.Parse(raw) ?? HotkeyParser.DefaultSpec;
+            if (spec.Display != raw.Trim())
+                Logger.Log("Hotkey", $"Unparseable hotkey '{raw}', falling back to {HotkeyParser.Default}", "warn");
+            // MOD_NOREPEAT: автоповтор клавиатуры не дёргает тоггл
+            _registered = RegisterHotKey(_source.Handle, HOTKEY_ID, spec.Modifiers | HotkeyParser.ModNoRepeat, spec.Vk);
+            Logger.Log("Hotkey",
+                _registered ? $"Registered {spec.Display}" : $"RegisterHotKey failed for {spec.Display} (combination busy?)",
+                _registered ? "info" : "warn");
         }
 
         private IntPtr Hook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)

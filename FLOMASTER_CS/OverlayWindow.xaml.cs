@@ -8,6 +8,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -108,6 +109,8 @@ namespace FLOMASTER
             _vm.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(MainViewModel.StatusText)) Raise(nameof(StatusText));
+                else if (e.PropertyName == nameof(MainViewModel.Hotkey) || e.PropertyName == nameof(MainViewModel.HotkeyRecording))
+                    Raise(nameof(HotkeyButtonLabel)); // текст кнопки-рекордера следует за сочетанием/режимом
                 else if (e.PropertyName == nameof(MainViewModel.UpdateInfoText)) Raise(nameof(UpdateInfoText));
                 else if (e.PropertyName == nameof(MainViewModel.UpdateReady)) Raise(nameof(UpdateReady));
                 else if (e.PropertyName == nameof(MainViewModel.UpdateActive)) Raise(nameof(UpdateActive));
@@ -196,6 +199,16 @@ namespace FLOMASTER
             get => _vm.HotkeyEnabled;
             set => _vm.HotkeyEnabled = value;
         }
+
+        public bool HotkeyOpensDashboard
+        {
+            get => _vm.HotkeyOpensDashboard;
+            set => _vm.HotkeyOpensDashboard = value;
+        }
+
+        /// <summary>Текст кнопки-рекордера сочетания: текущее сочетание или «Press keys…».</summary>
+        public string HotkeyButtonLabel => _vm.HotkeyButtonLabel;
+        public ICommand ToggleHotkeyRecordCommand => _vm.ToggleHotkeyRecordCommand;
 
         /// <summary>Оверлей поверх всех окон (наследует настройку лаунчера).</summary>
         public bool OverlayTopmost
@@ -924,6 +937,7 @@ namespace FLOMASTER
             }
 
             LogDrawer.Visibility = Visibility.Collapsed; // шторки взаимно исключают друг друга
+            BrowserDrawer.Visibility = Visibility.Collapsed;
             _vm.CloseUpdateNotes();
             _expandedRole = row;
             RoleDrawerTitle.Text = $"ROLE: {row.RoleName}";
@@ -1000,6 +1014,147 @@ namespace FLOMASTER
             RoleDrawer.Visibility = Visibility.Collapsed;
         }
 
+        // ---- Шторка-браузер: поиск проектных папок, которых нет в PROJECTS ----
+
+        private List<FolderEntry> _browserEntries = new();  // текущий уровень без фильтров
+        private string? _browserDir;                        // null = стартовый экран дисков
+        private bool _browserOnlyProjects;
+        private int _browserScanGeneration;                 // гонки: быстрый уход с уровня отменяет его скан
+
+        /// <summary>«+» в PROJECTS: открывает шторку-браузер (повторный клик — закрывает).</summary>
+        private void AddRootButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (BrowserDrawer.Visibility == Visibility.Visible) CollapseBrowserDrawer();
+            else ShowBrowserDrawer();
+        }
+
+        private void ShowBrowserDrawer()
+        {
+            LogDrawer.Visibility = Visibility.Collapsed; // шторки взаимно исключают друг друга
+            RoleDrawer.Visibility = Visibility.Collapsed;
+            _vm.CloseUpdateNotes();
+            NavigateBrowser(null);
+            AnimateDrawerIn(BrowserDrawer, 560, 0); // выезд справа
+        }
+
+        private void CollapseBrowserDrawer()
+        {
+            BrowserDrawer.Visibility = Visibility.Collapsed;
+            _browserDir = null;
+        }
+
+        /// <summary>Показ уровня: null = диски. Скан в фоне — большой каталог не морозит шторку.</summary>
+        private void NavigateBrowser(string? dir)
+        {
+            _browserDir = dir;
+            BrowserPathBox.Text = dir ?? "(drives)";
+            BrowserSearch.Text = "";
+            BrowserAddCurrent.IsEnabled = dir != null;
+            BrowserAddCurrent.Content = dir == null
+                ? "Open a folder first"
+                : $"Add folder: {Path.GetFileName(dir.TrimEnd(Path.DirectorySeparatorChar))}";
+            RebuildBrowserList(loading: true);
+
+            var generation = ++_browserScanGeneration;
+            var target = dir;
+            System.Threading.Tasks.Task.Run(() =>
+                    target == null ? ProjectFolderScanner.ListDrives() : ProjectFolderScanner.Scan(target))
+                .ContinueWith(t =>
+                {
+                    if (_browserScanGeneration != generation) return; // юзер уже ушёл с уровня
+                    _browserEntries = t.Result;
+                    RebuildBrowserList(loading: false);
+                }, System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext());
+        }
+
+        private void RebuildBrowserList(bool loading)
+        {
+            BrowserList.Items.Clear();
+            if (loading)
+            {
+                BrowserList.Items.Add(new FolderEntry { Name = "Loading…" });
+                return;
+            }
+            var filter = BrowserSearch.Text.Trim().ToLowerInvariant();
+            IEnumerable<FolderEntry> rows = _browserEntries;
+            if (filter != "") rows = rows.Where(e => e.Name.ToLowerInvariant().Contains(filter));
+            if (_browserOnlyProjects) rows = rows.Where(e => e.IsProject || e.IsDrive);
+            foreach (var entry in rows) BrowserList.Items.Add(entry);
+            if (BrowserList.Items.Count == 0)
+                BrowserList.Items.Add(new FolderEntry
+                {
+                    Name = _browserDir == null ? "No drives" : filter != "" ? "No matches" : "No subfolders"
+                });
+        }
+
+        private void BrowserEntry_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not FrameworkElement { Tag: FolderEntry entry } || entry.Path == "") return;
+            if (entry.IsFile)
+            {
+                // строка-файл: открыть в DCC по расширению (роутинг .blend/.spp/.ma/.hip/.nk)
+                CollapseBrowserDrawer();
+                _vm.OpenProjectFile(entry.Path);
+                return;
+            }
+            NavigateBrowser(entry.Path);
+        }
+
+        private void BrowserEntryAdd_Click(object sender, RoutedEventArgs e)
+        {
+            e.Handled = true; // клик не проваливается в кнопку-строку
+            if (sender is not FrameworkElement { Tag: FolderEntry entry } || entry.IsDrive) return;
+            // у файла «+» добавляет его родительскую папку — там живёт проект
+            var folder = entry.IsFile ? Path.GetDirectoryName(entry.Path) : entry.Path;
+            if (string.IsNullOrEmpty(folder) || !_vm.AddProjectRootFromBrowser(folder)) return;
+            RebuildRootChips();
+            RebuildProjectFiles();
+            CollapseBrowserDrawer();
+        }
+
+        private void BrowserAddCurrent_Click(object sender, RoutedEventArgs e)
+        {
+            if (_browserDir == null || !_vm.AddProjectRootFromBrowser(_browserDir)) return;
+            RebuildRootChips();
+            RebuildProjectFiles();
+            CollapseBrowserDrawer();
+        }
+
+        private void BrowserDrawerClose_Click(object sender, RoutedEventArgs e) => CollapseBrowserDrawer();
+
+        private void BrowserUp_Click(object sender, RoutedEventArgs e) => BrowserUp();
+
+        /// <summary>Уровень вверх; с корня диска — на стартовый экран дисков.</summary>
+        private void BrowserUp()
+        {
+            if (_browserDir == null) return;
+            NavigateBrowser(Path.GetDirectoryName(_browserDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)));
+        }
+
+        private void BrowserPath_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Enter) return;
+            e.Handled = true;
+            var text = BrowserPathBox.Text.Trim();
+            if (text != "" && Directory.Exists(text)) NavigateBrowser(text);
+            else _vm.StatusText = "Folder not found";
+        }
+
+        private void BrowserSearch_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) =>
+            RebuildBrowserList(loading: false);
+
+        private void BrowserOnlyProjects_Click(object sender, RoutedEventArgs e)
+        {
+            _browserOnlyProjects = !_browserOnlyProjects;
+            BrowserOnlyProjects.Background = _browserOnlyProjects
+                ? (System.Windows.Media.Brush)FindResource("AccentBrush")
+                : (System.Windows.Media.Brush)FindResource("PanelBrush");
+            BrowserOnlyProjects.Foreground = _browserOnlyProjects
+                ? (System.Windows.Media.Brush)FindResource("AccentTextBrush")
+                : (System.Windows.Media.Brush)FindResource("TextBrush");
+            RebuildBrowserList(loading: false);
+        }
+
         private void OcioChip_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not FrameworkElement { DataContext: OverlayChip chip }) return;
@@ -1010,11 +1165,183 @@ namespace FLOMASTER
 
         private void RootChip_Click(object sender, RoutedEventArgs e)
         {
+            if (_rootDragMoved) { _rootDragMoved = false; return; } // отпускание после перетаскивания — не выбор
             if (sender is not FrameworkElement { DataContext: OverlayChip chip }) return;
             var match = _vm.ProjectRoots.FirstOrDefault(r => r == chip.Path);
             if (match != null) _vm.SelectedBrowserRoot = match;
             RebuildRootChips();
             RebuildProjectFiles();
+        }
+
+        // ---- Перетаскивание чипов корней: ghost едет за курсором, чипы плавно расступаются
+        //      (AnimatedWrapPanel), порядок персистится в конфиг и едет в синк ----
+
+        private OverlayChip? _rootDragChip;
+        private Point _rootDragStart;
+        private bool _rootDragging;
+        private bool _rootDragMoved;
+        private RootChipGhost? _rootGhost;
+        private int _rootLastInsert = -1;
+
+        /// <summary>Старт потенциального драга: клик запоминается, решение о драге — по порогу в OnPreviewMouseMove.</summary>
+        private void RootChip_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is not FrameworkElement { DataContext: OverlayChip chip }) return;
+            _rootDragChip = chip;
+            _rootDragStart = e.GetPosition(null);
+        }
+
+        /// <summary>Окно — туннельная точка драга: переживает пересоздание чипов при живой перестановке.</summary>
+        protected override void OnPreviewMouseMove(MouseEventArgs e)
+        {
+            if (_rootDragChip != null && !_rootDragging && e.LeftButton == MouseButtonState.Pressed)
+            {
+                var pos = e.GetPosition(null);
+                if (Math.Abs(pos.X - _rootDragStart.X) >= SystemParameters.MinimumHorizontalDragDistance
+                    || Math.Abs(pos.Y - _rootDragStart.Y) >= SystemParameters.MinimumVerticalDragDistance)
+                    BeginRootDrag(e);
+            }
+            if (_rootDragging && _rootDragChip != null)
+                UpdateRootDrag(e);
+            base.OnPreviewMouseMove(e);
+        }
+
+        private void BeginRootDrag(MouseEventArgs e)
+        {
+            _rootDragging = true;
+            _rootDragMoved = true;
+            _rootLastInsert = -1;
+            Mouse.Capture(this); // Up вне окна тоже дойдёт
+            var chipBtn = RootChipButton(_rootDragChip!.Path);
+            if (chipBtn != null)
+            {
+                // полупрозрачная копия чипа едет за курсором — «взял карточку»
+                var layer = AdornerLayer.GetAdornerLayer(RootsList);
+                if (layer != null)
+                {
+                    _rootGhost = new RootChipGhost(RootsList, chipBtn);
+                    layer.Add(_rootGhost);
+                }
+                chipBtn.Opacity = 0.3; // место, откуда взяли, притухает
+            }
+            UpdateRootDrag(e);
+        }
+
+        private void UpdateRootDrag(MouseEventArgs e)
+        {
+            var pos = e.GetPosition(RootsList);
+            if (_rootGhost != null)
+            {
+                _rootGhost.Position = new Point(pos.X - _rootGhost.Size.Width / 2, pos.Y - _rootGhost.Size.Height / 2);
+                _rootGhost.InvalidateVisual();
+            }
+
+            var over = RootChipAt(pos);
+            if (over == null || over.Path == _rootDragChip!.Path) return;
+
+            // курсор в левой/правой половине чипа-цели задаёт позицию вставки
+            var target = RootChipRect(over.Path);
+            var to = RootChipIndex(over.Path);
+            if (target.HasValue && pos.X > target.Value.X + target.Value.Width / 2) to++;
+            var from = RootChipIndex(_rootDragChip.Path);
+            if (to > from) to--; // Move-семантика: вставка до смещения
+            if (to == from || to == _rootLastInsert) return; // анти-джиттер: не дёргаем лишний раз
+            _rootLastInsert = to;
+            RootChips.Move(from, to); // AnimatedWrapPanel плавно разведёт чипы
+        }
+
+        protected override void OnPreviewMouseLeftButtonUp(MouseButtonEventArgs e)
+        {
+            if (_rootDragging)
+            {
+                Mouse.Capture(null);
+                EndRootDrag();
+                // полный новый порядок одним вызовом: конфиг + VM-коллекция (подписка сама перестроит чипы)
+                _vm.ReorderProjectRoots(RootChips.Select(c => c.Path));
+            }
+            _rootDragChip = null;
+            base.OnPreviewMouseLeftButtonUp(e);
+        }
+
+        private void EndRootDrag()
+        {
+            _rootDragging = false;
+            _rootLastInsert = -1;
+            if (_rootGhost != null)
+            {
+                var layer = AdornerLayer.GetAdornerLayer(RootsList);
+                layer?.Remove(_rootGhost);
+                _rootGhost = null;
+            }
+            var chipBtn = _rootDragChip != null ? RootChipButton(_rootDragChip.Path) : null;
+            if (chipBtn != null) chipBtn.Opacity = 1;
+        }
+
+        private int RootChipIndex(string path)
+        {
+            for (var i = 0; i < RootChips.Count; i++)
+                if (RootChips[i].Path == path) return i;
+            return -1;
+        }
+
+        /// <summary>Чип под точкой (координаты RootsList): hit-тест вверх по визуальному дереву до DataContext-чипа.</summary>
+        private OverlayChip? RootChipAt(Point pos)
+        {
+            if (RootsList.InputHitTest(pos) is not DependencyObject hit) return null;
+            while (hit != null)
+            {
+                if (hit is FrameworkElement { DataContext: OverlayChip chip }) return chip;
+                hit = VisualTreeHelper.GetParent(hit);
+            }
+            return null;
+        }
+
+        /// <summary>Кнопка чипа по Path (контейнер ItemsControl → первый Button шаблона).</summary>
+        private Button? RootChipButton(string path)
+        {
+            var item = RootChips.FirstOrDefault(c => c.Path == path);
+            if (item == null) return null;
+            if (RootsList.ItemContainerGenerator.ContainerFromItem(item) is not DependencyObject container) return null;
+            return FindButton(container);
+        }
+
+        private static Button? FindButton(DependencyObject v)
+        {
+            if (v is Button b) return b;
+            var count = VisualTreeHelper.GetChildrenCount(v);
+            for (var i = 0; i < count; i++)
+            {
+                var found = FindButton(VisualTreeHelper.GetChild(v, i));
+                if (found != null) return found;
+            }
+            return null;
+        }
+
+        /// <summary>Слот чипа в координатах RootsList (перенос позиции контейнера из его системы).</summary>
+        private Rect? RootChipRect(string path)
+        {
+            var btn = RootChipButton(path);
+            if (btn == null) return null;
+            var origin = btn.TranslatePoint(new Point(0, 0), RootsList);
+            return new Rect(origin, btn.RenderSize);
+        }
+
+        /// <summary>Полупрозрачная копия перетаскиваемого чипа, следующая за курсором.</summary>
+        private sealed class RootChipGhost : Adorner
+        {
+            private readonly VisualBrush _brush;
+            public readonly Size Size;
+            public Point Position;
+
+            public RootChipGhost(UIElement adorned, UIElement chip) : base(adorned)
+            {
+                _brush = new VisualBrush(chip) { Opacity = 0.65 };
+                Size = chip.RenderSize;
+                IsHitTestVisible = false;
+            }
+
+            protected override void OnRender(DrawingContext dc) =>
+                dc.DrawRectangle(_brush, null, new Rect(Position, Size));
         }
 
         // ---- Полный функционал: drop, контекст-меню, лог ----
@@ -1053,6 +1380,7 @@ namespace FLOMASTER
                 return;
             }
             RoleDrawer.Visibility = Visibility.Collapsed; // шторки взаимно исключают друг друга
+            BrowserDrawer.Visibility = Visibility.Collapsed;
             _vm.CloseUpdateNotes();
             var entries = Logger.GetLastEntries(200);
             LogText.Text = entries.Count == 0 ? "No log entries yet." : string.Join(Environment.NewLine, entries);
@@ -1182,11 +1510,19 @@ namespace FLOMASTER
 
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            // запись хоткея съедает всё, включая Esc — до дропдаунов и слоёв закрытия
+            if (UiHelper.HandleHotkeyRecordingPreview(_vm, e)) return;
             if (e.Key == Key.Escape)
             {
                 // открытый дропдаун комбо гасит Esc сам — окно не закрываем
                 if (ThemeCombo.IsDropDownOpen || DefaultOcioCombo.IsDropDownOpen) return;
-                // слои: шторка лога → пикер ролей → окно
+                // слои: браузер → шторка лога → пикер ролей → окно
+                if (BrowserDrawer.Visibility == Visibility.Visible)
+                {
+                    CollapseBrowserDrawer();
+                    e.Handled = true;
+                    return;
+                }
                 if (LogDrawer.Visibility == Visibility.Visible)
                 {
                     LogDrawer.Visibility = Visibility.Collapsed;
@@ -1210,6 +1546,12 @@ namespace FLOMASTER
             }
             if (e.Key == Key.Down) { MoveNavFocus(down: true); e.Handled = true; }
             else if (e.Key == Key.Up) { MoveNavFocus(down: false); e.Handled = true; }
+            else if (e.Key == Key.Back && BrowserDrawer.Visibility == Visibility.Visible
+                     && !BrowserPathBox.IsKeyboardFocusWithin && !BrowserSearch.IsKeyboardFocusWithin)
+            {
+                BrowserUp(); // Backspace = уровень вверх, пока фокус не в полях ввода
+                e.Handled = true;
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using FLOMASTER.ViewModels;
@@ -186,6 +187,13 @@ namespace FLOMASTER
         private void SwitchLauncher_Click(object sender, RoutedEventArgs e) => _ui?.SwitchLauncher();
 
         private void CaptionClose_Click(object sender, RoutedEventArgs e) => Close();
+
+        /// <summary>Запись хоткея съедает всё, включая Esc (маленькое окно Esc-слоёв не имеет).</summary>
+        protected override void OnPreviewKeyDown(KeyEventArgs e)
+        {
+            if (Services.UiHelper.HandleHotkeyRecordingPreview(_viewModel, e)) return;
+            base.OnPreviewKeyDown(e);
+        }
 
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
