@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-r'''FLOMASTER - Руководство пользователя (RU + EN). Генератор DOCX. Версия V2.6.2.
+r'''FLOMASTER - Руководство пользователя (RU + EN). Генератор DOCX. Версия V2.6.3.
 
 Хелперы стиля наследуют семейства STUKACH/LAMPOCHKA/TOCHKA,
 акцент - фирменный оранжевый FLOMASTER #E87D0D.
@@ -47,7 +47,7 @@ def _save(doc, out):
 
 def build_ru():
     ds.H1_REGISTRY.clear()
-    doc = ds.new_doc('FLOMASTER', 'Руководство пользователя', 'V2.6.2  -  WINDOWS 10/11')
+    doc = ds.new_doc('FLOMASTER', 'Руководство пользователя', 'V2.6.3  -  WINDOWS 10/11')
 
     p(doc, 'FLOMASTER - лаунчер для рабочих приложений трёхмерной графики: одна кнопка '
            'запускает Blender, Maya, Houdini, Nuke, DaVinci Resolve, Unreal Engine или '
@@ -68,12 +68,12 @@ def build_ru():
         'автоскан установленных приложений: реестр Windows, манифесты Epic Games и файловый поиск — Blender, K-Cycles, Maya, Houdini, Nuke и NukeX, DaVinci Resolve, Unreal Engine, Substance Painter;',
         'пресеты запуска: своё имя, свой exe, свои аргументы запуска;',
         'профили запуска: именованные связки «приложение + OCIO-конфиг + аргументы», переключение проектов одним нажатием;',
-        'полноэкранный дашборд по Ctrl+Alt+F: конфиг, приложения, проекты, профили и роли — поверх всего;',
+        'полноэкранный дашборд по глобальному хоткею (по умолчанию Ctrl+Alt+F, сочетание настраивается): конфиг, приложения, проекты, профили и роли — поверх всего;',
         'маршрутизация файлов проектов: .spp открывается в Substance Painter, .blend — в Blender, .hip — в Houdini;',
         'роли OCIO: переопределение цветовых ролей на уровне пресета без правки конфига;',
         'командная строка для батников и ферм;',
         'перенос настроек между машинами файлом;',
-        '7 цветовых тем, включая шапку окна, и глобальный хоткей Ctrl+Alt+F;',
+        '7 цветовых тем, включая шапку окна, и настраиваемый глобальный хоткей;',
         'системный трей с быстрым запуском пресетов и профилей;',
         'журнал запусков и автообновление с GitHub.',
     ):
@@ -114,7 +114,7 @@ def build_ru():
         'Проверьте в приложении палитру цветовых пространств (в Blender — Color Management в свойствах сцены).',
         'Раскройте панель Projects, добавьте папку с проектами кнопкой «+» и откройте файл кликом — он запустится в выбранном приложении.',
         'Нажмите Save current as profile в панели Profiles — текущая связка «приложение + конфиг + аргументы» сохранена под именем.',
-        'Ctrl+Alt+F открывает полноэкранный дашборд поверх всего: конфиг, приложения, проекты, профили и роли на одном экране.',
+        'Глобальный хоткей (по умолчанию Ctrl+Alt+F) открывает полноэкранный дашборд поверх всего: конфиг, приложения, проекты, профили и роли на одном экране.',
     ):
         p(doc, b, bullet=True)
 
@@ -154,6 +154,8 @@ def build_ru():
            'проводнике вы открываете нужный файл одним кликом.')
     for b in (
         'кнопкой «+» добавьте папку, где хранятся проекты (корень); «−» удаляет выбранный корень;',
+        'в дашборде «+» в PROJECTS открывает встроенный браузер папок: диски и папки, у проектных — бейдж расширения (blend, hip, ma, nk); фильтр по имени и режим «только проектные», клик по файлу открывает его в нужном DCC, «+» в строке добавляет папку в корни не заходя в неё;',
+        'чипы корней в дашборде перетаскиваются мышью: порядок подстраивается под рабочий сценарий и сохраняется;',
         'список показывает все проектные файлы корня рекурсивно, с относительными путями;',
         'клик по файлу открывает его в правильном приложении: .spp — в Substance Painter, .blend — в Blender, .hip — в Houdini (приложение подбирается по расширению, даже если в списке выбрано другое);',
         'чипы A-Z / Date / Apps в шапке секции сортируют список; повторный клик по активному Apps вращает группы софтов — все .spp (или любое другое семейство) наверху одним кликом, группы без файлов кликов не тратят;',
@@ -162,21 +164,21 @@ def build_ru():
         p(doc, b, bullet=True)
 
     h1(doc, '7. Полноэкранный дашборд')
-    p(doc, 'Ctrl+Alt+F открывает лаунчер поверх всего окна: конфиг, приложения, проекты, '
-           'профили, роли, последние файлы и настройки — на одном экране. Повторное Ctrl+Alt+F '
-           'или Esc закрывает дашборд. Дашборд несёт весь функционал лаунчера: в нём же '
+    p(doc, 'Глобальный хоткей (по умолчанию Ctrl+Alt+F) открывает лаунчер поверх всего окна: '
+           'конфиг, приложения, проекты, профили, роли, последние файлы и настройки — на одном '
+           'экране. Повторное нажатие или Esc закрывает дашборд. Дашборд несёт весь функционал лаунчера: в нём же '
            'управляются конфиги, приложения, профили, папки проектов и настройки.')
     for b in (
         'ЦВЕТОВОЙ КОНФИГ: клик по чипу меняет конфиг; плюс и минус в шапке секции добавляют и убирают конфиги;',
         'чип NO OCIO (первый в списке) запускает приложения в их дефолтном колор-менеджменте, без OCIO; можно закрепить в профиле или сделать конфигом по умолчанию;',
         'ПРИЛОЖЕНИЯ: плитки с иконками exe, клик = запуск; ПКМ по плитке — запуск с командой (чистый старт, фоновый рендер и т.д.) и сохранение профиля; плюс и рескан в шапке секции;',
-        'ПРОЕКТЫ: чипы корней и файлы проектов, клик открывает файл в правильном приложении; плюс в шапке добавляет папку, ПКМ по чипу корня убирает её;',
+        'ПРОЕКТЫ: чипы корней и файлы проектов, клик открывает файл в правильном приложении; чипы корней перетаскиваются — порядок сохраняется; плюс в шапке открывает встроенный браузер папок для поиска новых проектов, ПКМ по чипу корня убирает её;',
         'ЗАПУЩЕННЫЕ: чипы живых DCC-инстансов у строки поиска; клик выводит приложение вперёд, ПКМ — фокус и перезапуск;',
         'ПРОФИЛИ: клик применяет профиль и запускает приложение; «Save current as profile» в шапке секции;',
         'OCIO ROLES: клик по роли выдвигает справа шторку с деревом колорспейсов по семействам и поиском, Reset возвращает значения конфига;',
         'RECENT FILES: последние файлы, клик переоткрывает; Clear очищает;',
-        'SETTINGS (футер): THEME (тема, конфиг по умолчанию), BEHAVIOUR (хоткей, режимы старта и «поверх окон»), MAINTENANCE (рескан, пути сканирования, SYNC, папка-синк, ярлыки, лог);',
-        'переключатель в шапке (иконка слева от «свернуть») меняет дашборд и маленькое окно местами — тот же пункт в трее; Ctrl+Alt+F всегда открывает то, что сейчас на экране;',
+        'SETTINGS (футер): THEME (тема, конфиг по умолчанию), BEHAVIOUR (глобальный хоткей и его сочетание — кнопка-рекордер, режимы старта и «поверх окон»), MAINTENANCE (рескан, пути сканирования, SYNC, папка-синк, ярлыки, лог);',
+        'переключатель в шапке (иконка слева от «свернуть») меняет дашборд и маленькое окно местами — тот же пункт в трее; глобальный хоткей всегда открывает то, что сейчас на экране;',
     ):
         p(doc, b, bullet=True)
     p(doc, 'Строка поиска фильтрует всё на лету: Enter запускает первое совпадение, стрелки '
@@ -258,7 +260,7 @@ def build_ru():
         ('Start with dashboard', 'запускаться сразу с полноэкранного дашборда'),
         ('Always on top', 'маленькое окно поверх всех'),
         ('Dashboard on top', 'полноэкранный дашборд поверх всех окон'),
-        ('Global hotkey (Ctrl+Alt+F)', 'глобальный хоткей: показать/спрятать дашборд'),
+        ('Global hotkey + кнопка сочетания', 'глобальный хоткей: показать/спрятать дашборд; кнопка рядом (Ctrl+Alt+F по умолчанию) записывает новое сочетание — клик, нажать клавиши, Esc — отмена'),
         ('Auto EN keyboard layout (Houdini, Maya)', 'автопереключение на английскую раскладку при входе в Houdini/Maya (русская ломает хоткеи); Alt+Shift внутри приложения всё ещё работает'),
         ('Hotkey opens dashboard', 'что открывает хоткей: дашборд или маленькое окно'),
         ('Launcher animation', 'включить/выключить анимацию панелей'),
@@ -329,7 +331,7 @@ def build_ru():
          'конфигом - передавать файлы между ними можно без цветовых сюрпризов.'),
         ('Переключение между проектами',
          'Настройте профили по одному на проект и переключайте их в панели Profiles одним нажатием. '
-         'Из трея профиль запускается сразу, без окна лаунчера. Полноэкранный дашборд (Ctrl+Alt+F) '
+         'Из трея профиль запускается сразу, без окна лаунчера. Полноэкранный дашборд (глобальный хоткей) '
          'показывает конфиг, приложения и файлы проектов на одном экране.'),
         ('Открыть файл проекта не выходя из задачи',
          'Панель Projects → корень → клик по файлу. Поиск по имени находит файл в глубине папок. '
@@ -352,7 +354,7 @@ def build_ru():
     add_table(doc, [
         ('Симптом', 'Причина', 'Что делать'),
         ('Приложение не появилось после установки', 'нестандартная папка установки', 'добавьте папку в Settings → Scan paths или создайте пресет перетаскиванием exe'),
-        ('Ctrl+Alt+F ничего не делает', 'комбинация занята другим приложением', 'смотрите warn в журнале; освободите комбинацию или отключите/включите галку Global hotkey заново'),
+        ('Хоткей ничего не делает', 'комбинация занята другим приложением', 'смотрите warn в журнале; освободите комбинацию, запишите другое сочетание кнопкой рядом с галкой Global hotkey или переключите галку заново'),
         ('Оверлей открылся не на том мониторе', 'память монитора обновляется при закрытии оверлея', 'перетащите оверлей за шапку на нужный монитор — он запомнится'),
         ('Профиль не запускается из командной строки, код 2', 'профиль/пресет/файл не найдены', 'проверьте имя профиля через --list-profiles; пресеты матчатся по имени'),
         ('Файл проекта не виден в панели Projects', 'показываются только родные форматы DCC (.blend, .spp, .ma, .mb, .hip, .hipl, .hipnc, .nk)', 'используйте поиск по имени или перетащите файл в окно напрямую'),
@@ -372,7 +374,7 @@ def build_ru():
 
 def build_en():
     ds.H1_REGISTRY.clear()
-    doc = ds.new_doc('FLOMASTER', 'User Guide', 'V2.6.2  -  WINDOWS 10/11')
+    doc = ds.new_doc('FLOMASTER', 'User Guide', 'V2.6.3  -  WINDOWS 10/11')
 
     p(doc, 'FLOMASTER is a launcher for 3D graphics applications: one button starts Blender, '
            'Maya, Houdini, Nuke, DaVinci Resolve, Unreal Engine or Substance Painter with a '
@@ -393,12 +395,12 @@ def build_en():
         'auto-scan of installed applications from the Windows registry, Epic Games manifests and file search — Blender, K-Cycles, Maya, Houdini, Nuke and NukeX, DaVinci Resolve, Unreal Engine, Substance Painter;',
         'launch presets: your own name, exe and launch arguments;',
         'launch profiles: named app + OCIO config + arguments bundles, one-click project switching;',
-        'fullscreen overlay dashboard by Ctrl+Alt+F: color config, applications, projects, profiles, roles and recent files — over everything;',
+        'fullscreen overlay dashboard on a global hotkey (Ctrl+Alt+F by default, customizable): color config, applications, projects, profiles, roles and recent files — over everything;',
         'project routing: .spp opens in Substance Painter, .blend in Blender, .hip in Houdini;',
         'OCIO roles: per-preset role overrides without touching the config;',
         'a command line for batch files and farms;',
         'settings transfer between machines via a file;',
-        '7 color themes including the window title bar, and a global Ctrl+Alt+F hotkey;',
+        '7 color themes including the window title bar, and a customizable global hotkey;',
         'system tray with quick launch of presets and profiles;',
         'launch log and auto-update from GitHub.',
     ):
@@ -439,7 +441,7 @@ def build_en():
         'Check the color spaces in the application (in Blender — the Color Management tab in scene properties).',
         'Expand the Projects panel, add a project folder with the "+" button and open a file with a click — it starts in the matching application.',
         'Press Save current as profile in the Profiles panel — the current app + config + arguments bundle is saved under a name.',
-        'Ctrl+Alt+F opens the fullscreen dashboard over everything: color config, applications, projects, profiles and roles on one screen.',
+        'The global hotkey (Ctrl+Alt+F by default) opens the fullscreen dashboard over everything: color config, applications, projects, profiles and roles on one screen.',
     ):
         p(doc, b, bullet=True)
 
@@ -479,6 +481,8 @@ def build_en():
            'through the file manager you open the needed file with one click.')
     for b in (
         'add the folder where your projects live with the "+" button (a root); "−" removes the selected root;',
+        'in the dashboard, "+" in PROJECTS opens the built-in folder browser: drives and folders, project folders carry an extension badge (blend, hip, ma, nk); name filter and a "project folders only" mode, clicking a file opens it in the right DCC, "+" on a row adds that folder to the roots without entering it;',
+        'root chips in the dashboard are draggable: arrange them to match your workflow, the order persists;',
         'the list shows every project file under the root recursively, with relative paths;',
         'a click opens the file in the matching application: .spp — in Substance Painter, .blend — in Blender, .hip — in Houdini (the application is picked by extension, even if another one is selected in the list);',
         'the A-Z / Date / Apps chips in the section header sort the list; clicking the active Apps chip again rotates the app groups — all .spp files (or any other family) jump to the top in one click, groups with no files do not waste clicks;',
@@ -487,21 +491,21 @@ def build_en():
         p(doc, b, bullet=True)
 
     h1(doc, '7. The fullscreen dashboard')
-    p(doc, 'Ctrl+Alt+F opens the launcher over every window: color config, applications, projects, '
-           'profiles, roles, recent files and settings — on one screen. Ctrl+Alt+F again or Esc '
+    p(doc, 'The global hotkey (Ctrl+Alt+F by default) opens the launcher over every window: color config, applications, projects, '
+           'profiles, roles, recent files and settings — on one screen. The hotkey again or Esc '
            'closes the dashboard. The dashboard carries the full launcher functionality: configs, '
            'applications, profiles, project folders and settings are managed right here.')
     for b in (
         'COLOR CONFIG: click a chip to switch the config; + and − in the section header add and remove configs;',
         'the NO OCIO chip (first in the list) launches applications in their default color management, without OCIO; pin it in a profile or make it the default config;',
         'APPLICATIONS: tiles with real exe icons, click = launch; right-click a tile to launch with a command preset (clean start, background render, etc.) or to save a profile; + and rescan in the section header;',
-        'PROJECTS: root chips and project files, a click opens the file in the matching application; + adds a folder, right-click a root chip removes it;',
+        'PROJECTS: root chips and project files, a click opens the file in the matching application; root chips are draggable and the order persists; + opens the built-in folder browser to find new projects, right-click a root chip removes it;',
         'RUNNING: chips of live DCC instances next to the search; click brings the app forward, right-click offers focus and restart;',
         'PROFILES: a click applies the profile and launches the application; "Save current as profile" in the section header;',
         'OCIO ROLES: clicking a role slides in a right-hand drawer with a family-grouped colorspace tree and search, Reset returns the config values;',
         'RECENT FILES: recent files, a click reopens them; Clear empties the list;',
-        'SETTINGS (footer): THEME (theme, default config), BEHAVIOUR (hotkey, startup and always-on-top modes), MAINTENANCE (rescan, scan paths, SYNC, sync folder, shortcuts, log);',
-        'the header switcher (the icon left of "minimize") swaps the fullscreen dashboard and the small window — the same item lives in the tray; Ctrl+Alt+F always toggles what you see;',
+        'SETTINGS (footer): THEME (theme, default config), BEHAVIOUR (the global hotkey and its combination — a recorder button, startup and always-on-top modes), MAINTENANCE (rescan, scan paths, SYNC, sync folder, shortcuts, log);',
+        'the header switcher (the icon left of "minimize") swaps the fullscreen dashboard and the small window — the same item lives in the tray; the global hotkey always toggles what you see;',
     ):
         p(doc, b, bullet=True)
     p(doc, 'The search box filters everything on the fly: Enter launches the first match, the '
@@ -584,7 +588,7 @@ def build_en():
         ('Start with dashboard', 'open with the fullscreen dashboard at startup'),
         ('Always on top', 'the small launcher window above all others'),
         ('Dashboard on top', 'fullscreen dashboard above all windows'),
-        ('Global hotkey (Ctrl+Alt+F)', 'global hotkey: show/hide the dashboard'),
+        ('Global hotkey + combination button', 'global hotkey: show/hide the dashboard; the button next to it (Ctrl+Alt+F by default) records a new combination — click, press keys, Esc cancels'),
         ('Auto EN keyboard layout (Houdini, Maya)', 'switches the keyboard to English automatically when entering Houdini/Maya (a Russian layout breaks DCC hotkeys); Alt+Shift inside the app still works'),
         ('Hotkey opens dashboard', 'what the hotkey opens: the dashboard or the small window'),
         ('Launcher animation', 'enable/disable panel animation'),
@@ -657,7 +661,7 @@ def build_en():
         ('Switching between projects',
          'Set up one profile per project and switch them in the Profiles panel with a single click. '
          'From the tray a profile launches right away, without the launcher window. The fullscreen '
-         'dashboard (Ctrl+Alt+F) shows the config, applications and project files on one screen.'),
+         'dashboard (the global hotkey) shows the config, applications and project files on one screen.'),
         ('Open a project file without leaving the task',
          'Projects panel → root → click the file. Name search finds files deep inside folders. '
          'The file opens in the right application — extension routing works in the dashboard too.'),
@@ -679,7 +683,7 @@ def build_en():
     add_table(doc, [
         ('Symptom', 'Cause', 'What to do'),
         ('Application missing after installation', 'non-standard install folder', 'add the folder in Settings → Scan paths or create a preset by dragging the exe'),
-        ('Ctrl+Alt+F does nothing', 'the combination is taken by another application', 'check for a warn line in the log; free the combination or toggle the Global hotkey checkbox off and on'),
+        ('The hotkey does nothing', 'the combination is taken by another application', 'check for a warn line in the log; free the combination, record a different one with the button next to the Global hotkey checkbox, or toggle the checkbox off and on'),
         ('The dashboard opened on the wrong monitor', 'monitor memory is updated when the dashboard closes', 'drag the dashboard by its header to the monitor you need — it will be remembered'),
         ('Profile does not start from the command line, exit code 2', 'profile/preset/file not found', 'check the profile name with --list-profiles; presets match by name'),
         ('Project file is not visible in the Projects panel', 'only native DCC formats are listed (.blend, .spp, .ma, .mb, .hip, .hipl, .hipnc, .nk)', 'use name search or drag the file into the window directly'),
