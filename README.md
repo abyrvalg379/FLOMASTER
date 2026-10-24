@@ -38,13 +38,16 @@
 
 ---
 
-## What's New in v2.6.2
+## What's New in v2.6.3
 
-- **Auto EN keyboard layout (Houdini, Maya)** — a new Settings option for the eternal pain: hotkeys stop firing in a non-Latin keyboard layout (Houdini and Maya bind hotkeys to characters, not physical keys). When enabled, a tiny background guard (`DccEnLayout.exe`, ~9 KB, embedded into the launcher) switches the layout to English automatically whenever a Houdini or Maya window gets focus — within a second, no user action. Other apps are untouched; inside a DCC, Alt+Shift still gives you Russian for notes and holds until you re-enter the app. The guard deploys to `%LOCALAPPDATA%\FLOMASTER`, runs from HKCU autostart and lives independently of the launcher; a pre-FLOMASTER standalone installation (`HoudiniEnLayout`) is adopted silently
-- Off by default (public release); the preference travels with Settings Export, and older exports don't carry the field, so your choice is never flipped silently
+- **Customizable global hotkey** — the hotkey is no longer locked to Ctrl+Alt+F. A recorder button next to the *Global hotkey* checkbox (widget Settings and the dashboard's BEHAVIOUR): click it, press the combination you want, Esc cancels. Any letter, digit or F1–F12 with at least one modifier (Ctrl/Alt/Shift/Win); the label always shows the current combination. The choice travels with Settings Export and the sync folder; a broken value in the config silently falls back to the default. Fixed along the way: the *Hotkey → dashboard* checkbox in the dashboard now truly reads and writes the setting
+- **Project folder browser** — "+" in PROJECTS (dashboard) opens a built-in folder browser, so adding projects no longer means a round-trip through Windows Explorer. Drives and folders are navigable inside FLOMASTER; folders containing a DCC project file (searched up to three levels deep) carry an extension badge (`blend`, `hip`, `ma`, `nk`…), and the project files themselves are listed as rows — click opens the file in the right DCC, the row's "+" adds its parent folder to the roots without entering it. Name filter, a "project folders only" mode, an editable path box (type a path, press Enter) and Backspace/↑ to go up. Adding a folder selects it immediately
+- **Drag-and-drop root order** — the PROJECTS root chips can be reordered by dragging: a ghost of the chip follows the cursor while the others glide aside with animation; the order persists in the config and travels with the sync folder. A short click still selects, right-click still removes
 
-Smoke 22/22, unit tests 140.
+Smoke 21/21, unit tests 179.
 
+### [v2.6.2](https://github.com/abyrvalg379/FLOMASTER/releases/tag/v2.6.2) — auto EN keyboard layout
+Auto English keyboard layout for Houdini and Maya (hotkeys die in a non-Latin layout): an embedded background guard switches the layout on entering the DCC, Alt+Shift inside still works. Off by default; travels with Settings Export.
 ### [v2.6.1](https://github.com/abyrvalg379/FLOMASTER/releases/tag/v2.6.1) — NukeX, per-preset args, Nuke fixes
 
 - **NukeX support** — since Nuke 16, Nuke, NukeX and Studio ship as a single binary, so scanners that look for a separate NukeX executable find nothing. The auto-scan now adds a second **NukeX** tile that launches the same exe with `--nukex` and carries the native NukeX icon (exactly how Foundry's own desktop shortcut works). Legacy (≤ Nuke 15) NukeX installs are detected by their own executable
