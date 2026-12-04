@@ -2,7 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using FLOMASTER.Models;
+using System.Windows.Media;
 using FLOMASTER.ViewModels;
 
 namespace FLOMASTER.Controls
@@ -11,6 +11,8 @@ namespace FLOMASTER.Controls
     /// Статус-бар: точка состояния + тема/OCIO кликами по чипу + индикатор обновления + синк.
     /// Хозяин окна подписывается на SettingsRequested/LogRequested/TrayMinimizeRequested —
     /// UserControl ничего не знает об окнах.
+    /// Масштаб (StatusBarScale) применяется LayoutTransform'ом к содержимому с автоподгоном:
+    /// если масштабированный бар шире окна — шкалим ровно до вписывания, правые чипы не режутся.
     /// </summary>
     public partial class StatusBar : UserControl
     {
@@ -18,11 +20,45 @@ namespace FLOMASTER.Controls
         public event EventHandler? LogRequested;
         public event EventHandler? TrayMinimizeRequested;
 
+        private MainViewModel? _hookedVm;
+
         private MainViewModel? Vm => DataContext as MainViewModel;
 
         public StatusBar()
         {
             InitializeComponent();
+            DataContextChanged += (_, _) => HookVm();
+            Loaded += (_, _) => ApplyScale();
+            SizeChanged += (_, _) => ApplyScale();
+        }
+
+        private void HookVm()
+        {
+            if (_hookedVm != null) _hookedVm.PropertyChanged -= Vm_PropertyChanged;
+            _hookedVm = Vm;
+            if (_hookedVm != null) _hookedVm.PropertyChanged += Vm_PropertyChanged;
+            ApplyScale();
+        }
+
+        private void Vm_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(MainViewModel.StatusBarScale)) ApplyScale();
+        }
+
+        /// <summary>Эффективный масштаб = min(настройка, вместить в ширину бара).</summary>
+        private void ApplyScale()
+        {
+            var vm = Vm;
+            var s = vm?.StatusBarScale is double d && d > 0 ? d : 1.0;
+            var avail = BarHost.ActualWidth - BarHost.Padding.Left - BarHost.Padding.Right -
+                        BarHost.BorderThickness.Left - BarHost.BorderThickness.Right;
+            if (avail <= 0) return;
+            BarContent.LayoutTransform = Transform.Identity;
+            BarContent.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var natural = BarContent.DesiredSize.Width;
+            if (natural <= 0) return;
+            var eff = Math.Min(s, avail / natural);
+            BarContent.LayoutTransform = eff > 0.001 ? new ScaleTransform(eff, eff) : null;
         }
 
         private void Settings_Click(object sender, RoutedEventArgs e) => SettingsRequested?.Invoke(this, EventArgs.Empty);
@@ -35,7 +71,7 @@ namespace FLOMASTER.Controls
         {
             var vm = Vm;
             if (vm == null || sender is not Button target) return;
-            var menu = new ContextMenu { Placement = PlacementMode.Bottom, PlacementTarget = target };
+            var menu = DarkMenu(target);
             foreach (var theme in vm.Themes)
             {
                 var item = new MenuItem { Header = theme, IsChecked = theme == vm.SelectedTheme };
@@ -49,7 +85,7 @@ namespace FLOMASTER.Controls
         {
             var vm = Vm;
             if (vm == null || sender is not Button target) return;
-            var menu = new ContextMenu { Placement = PlacementMode.Bottom, PlacementTarget = target };
+            var menu = DarkMenu(target);
             foreach (var cfg in vm.OcioConfigs)
             {
                 var item = new MenuItem { Header = cfg.Name, IsChecked = ReferenceEquals(cfg, vm.SelectedOcio) };
@@ -57,6 +93,15 @@ namespace FLOMASTER.Controls
                 menu.Items.Add(item);
             }
             menu.IsOpen = true;
+        }
+
+        /// <summary>Тёмное меню в стилях темы (дефолтный белый ContextMenu не читается).</summary>
+        private ContextMenu DarkMenu(FrameworkElement target)
+        {
+            var menu = new ContextMenu { Placement = PlacementMode.Bottom, PlacementTarget = target };
+            menu.Style = (Style)FindResource("SbMenu");
+            menu.ItemContainerStyle = (Style)FindResource("SbMenuItem");
+            return menu;
         }
 
         private void Update_Click(object sender, RoutedEventArgs e)

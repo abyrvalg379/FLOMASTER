@@ -105,7 +105,10 @@ namespace FLOMASTER
             _vm.Profiles.CollectionChanged += (_, _) => RebuildProfileTiles();
             _vm.RecentFiles.CollectionChanged += (_, _) => RebuildRecentTiles();
 
-            // статус-бар: настройка/журнал/трей — хозяин окна решает, что открывать
+            // статус-бар: настройка/журнал/трей — хозяин окна решает, что открывать.
+            // ГРАБЛЯ (третий раз): DataContext дашборда = сам OverlayWindow (прокси), НЕ VM —
+            // без явного DataContext биндинги статус-бара мертвы (пустые чипы/статус).
+            StatusBarCtl.DataContext = _vm;
             StatusBarCtl.SettingsRequested += (_, _) => OpenSettings();
             StatusBarCtl.LogRequested += (_, _) => LogBtn_Click(this, new RoutedEventArgs());
             StatusBarCtl.TrayMinimizeRequested += (_, _) => Hide(); // иконка в трее остаётся
@@ -141,6 +144,7 @@ namespace FLOMASTER
                 else if (e.PropertyName == nameof(MainViewModel.OcioWarningsText)) Raise(nameof(OcioWarningsText));
                 else if (e.PropertyName == nameof(MainViewModel.NoOcioActive)) Raise(nameof(NoOcioActive));
                 else if (e.PropertyName == nameof(MainViewModel.EnLayoutEnabled)) Raise(nameof(EnLayoutEnabled));
+                else if (e.PropertyName == nameof(MainViewModel.SearchEnabled)) Raise(nameof(SearchEnabled));
                 else if (e.PropertyName == nameof(MainViewModel.SelectedOcio)) RebuildOcioChips(); // выбор мог смениться вне чипа (профиль, старт)
             };
 
@@ -309,6 +313,13 @@ namespace FLOMASTER
         {
             get => _vm.EnLayoutEnabled;
             set => _vm.EnLayoutEnabled = value;
+        }
+
+        /// <summary>Поиск вкл/выкл: прокси для биндинга SearchBox в дашборде (DataContext окна — прокси, не VM).</summary>
+        public bool SearchEnabled
+        {
+            get => _vm.SearchEnabled;
+            set => _vm.SearchEnabled = value;
         }
 
         public ICommand AddPresetCommand => _vm.AddPresetCommand;

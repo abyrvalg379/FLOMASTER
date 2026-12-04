@@ -27,6 +27,7 @@ namespace FLOMASTER.Dialogs
             NavList.ItemsSource = NavItems;
             NavList.SelectedIndex = 0;
             ScaleCombo.ItemsSource = new double[] { 1.0, 1.25, 1.5 };
+            BarScaleCombo.ItemsSource = new double[] { 1.0, 1.3, 1.6 };
             // уровень лога: значение конфига → подпись в комбо
             var idx = Array.IndexOf(LevelValues, (_vm.LogLevel ?? "info").ToLowerInvariant());
             LevelCombo.SelectedIndex = idx < 0 ? 1 : idx;

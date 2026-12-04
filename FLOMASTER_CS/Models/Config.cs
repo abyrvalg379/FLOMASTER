@@ -48,6 +48,9 @@ namespace FLOMASTER.Models
         /// <summary>Масштаб интерфейса лаунчера (1.0 / 1.25 / 1.5), LayoutTransform поверх PMv2.</summary>
         public double UiScale { get; set; } = 1.0;
 
+        /// <summary>Масштаб статус-бара (1.0 / 1.3 / 1.6): крупнее шрифты, чипы и иконки.</summary>
+        public double StatusBarScale { get; set; } = 1.0;
+
         /// <summary>Поле поиска включено (Ctrl+K / строка в дашборде).</summary>
         public bool SearchEnabled { get; set; } = true;
 

@@ -366,6 +366,19 @@ namespace FLOMASTER.ViewModels
             set { _config.SearchEnabled = value; _store.Save(_config); OnPropertyChanged(); }
         }
 
+        /// <summary>Масштаб статус-бара (1.0/1.3/1.6) — применяет ScaleTransform внутри самого бара.</summary>
+        public double StatusBarScale
+        {
+            get => _config.StatusBarScale;
+            set
+            {
+                var s = value <= 0 ? 1.0 : value;
+                _config.StatusBarScale = s;
+                _store.Save(_config);
+                OnPropertyChanged();
+            }
+        }
+
         /// <summary>Минимальный уровень лога (debug/info/warn/error) — применяется сразу.</summary>
         public string LogLevel
         {
@@ -386,8 +399,9 @@ namespace FLOMASTER.ViewModels
             set { _config.SkipVersion = value?.Trim() ?? ""; _store.Save(_config); OnPropertyChanged(); }
         }
 
-        /// <summary>Папки сканирования приложений (редактируются в настройках; List конфига живой).</summary>
-        public List<string> ScanPaths => _config.ScanPaths;
+        /// <summary>Папки сканирования приложений (редактируются в настройках). Копия, не живой список:
+        /// ItemsSource игнорирует тот же экземпляр при PropertyChanged — обновление требует нового объекта.</summary>
+        public List<string> ScanPaths => _config.ScanPaths.ToList();
 
         /// <summary>Текущее имя OCIO для статус-бара (NO OCIO — псевдо-конфиг).</summary>
         public string CurrentOcioName => SelectedOcio?.Name ?? Services.ConfigManager.NoOcioName;
@@ -861,14 +875,17 @@ namespace FLOMASTER.ViewModels
 
         private void AddScanPath()
         {
-            var dialog = new System.Windows.Forms.FolderBrowserDialog { Description = "Select folder containing DCC applications" };
-            if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+            // OpenFolderDialog (.NET 8): поле ввода пути принимает Ctrl+V — старый WinForms
+            // FolderBrowserDialog предлагал только дерево без вставки
+            var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Select folder containing DCC applications" };
+            if (dialog.ShowDialog() == true)
             {
-                var path = dialog.SelectedPath;
+                var path = dialog.FolderName;
                 if (!_config.ScanPaths.Contains(path))
                 {
                     _config.ScanPaths.Add(path);
                     _store.Save(_config);
+                    OnPropertyChanged(nameof(ScanPaths)); // список в диалоге настроек обновляется сразу
                     StatusText = $"Scan path added: {Path.GetFileName(path)}";
                 }
             }
@@ -1762,23 +1779,23 @@ namespace FLOMASTER.ViewModels
 
         private void SetSyncFolder()
         {
-            var dialog = new System.Windows.Forms.FolderBrowserDialog
+            var dialog = new Microsoft.Win32.OpenFolderDialog
             {
-                Description = "Select a folder synchronized between your machines (Dropbox, OneDrive, NAS). Profiles, project roots and theme travel through it automatically."
+                Title = "Select a folder synchronized between your machines (Dropbox, OneDrive, NAS). Profiles, project roots and theme travel through it automatically."
             };
-            if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
-            _config.SyncFolder = dialog.SelectedPath;
+            if (dialog.ShowDialog() != true) return;
+            _config.SyncFolder = dialog.FolderName;
             _store.Save(_config);
-            StatusText = $"Sync folder set: {Path.GetFileName(dialog.SelectedPath)}";
-            Logger.Log("Sync", $"Sync folder set: {dialog.SelectedPath}", "info");
+            StatusText = $"Sync folder set: {Path.GetFileName(dialog.FolderName)}";
+            Logger.Log("Sync", $"Sync folder set: {dialog.FolderName}", "info");
             CheckSyncAsync();
         }
 
         private void AddProjectRoot()
         {
-            var dialog = new System.Windows.Forms.FolderBrowserDialog { Description = "Select a folder containing projects" };
-            if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
-            TryAddProjectRoot(dialog.SelectedPath);
+            var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Select a folder containing projects" };
+            if (dialog.ShowDialog() != true) return;
+            TryAddProjectRoot(dialog.FolderName);
         }
 
         /// <summary>Кнопка «+» строки в браузере дашборда: добавить папку, не заходя в неё.</summary>

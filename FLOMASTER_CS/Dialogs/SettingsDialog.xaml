@@ -23,14 +23,150 @@
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Margin" Value="0,18,0,8"/>
         </Style>
-        <Style x:Key="DlgCheck" TargetType="CheckBox">
+        <!-- Тёмные контролы (копия стилей дашборда): дефолтные белые WPF-шаблоны не читаются на тёмной теме -->
+        <Style TargetType="CheckBox">
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                            <Border Name="Box" Width="16" Height="16" CornerRadius="3"
+                                    Background="{DynamicResource BgBrush}"
+                                    BorderBrush="{DynamicResource BorderBrush}"
+                                    BorderThickness="1" VerticalAlignment="Center">
+                                <Path Name="Check" Data="M 2,6 L 5,9 L 10,2" Stroke="{DynamicResource AccentTextBrush}" StrokeThickness="2"
+                                      Stretch="Uniform" Margin="2" Visibility="Collapsed"/>
+                            </Border>
+                            <ContentPresenter VerticalAlignment="Center" Margin="8,0,0,0"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="DlgCheck" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
             <Setter Property="Margin" Value="0,0,0,10"/>
         </Style>
-        <Style x:Key="DlgCombo" TargetType="ComboBox">
+        <Style TargetType="ComboBox">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource BgBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="Padding" Value="8,0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton x:Name="Toggle" Focusable="False"
+                                          IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}}"
+                                          Background="Transparent" BorderThickness="0" Cursor="Hand">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Name="Bd" Background="{TemplateBinding Background}"
+                                                BorderBrush="{DynamicResource BorderBrush}"
+                                                BorderThickness="1" CornerRadius="4">
+                                            <ContentPresenter/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter Content="{Binding SelectedItem, RelativeSource={RelativeSource TemplatedParent}}"
+                                              ContentTemplate="{Binding ItemTemplate, RelativeSource={RelativeSource TemplatedParent}}"
+                                              Margin="8,0,26,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                              TextElement.Foreground="{DynamicResource TextBrush}"/>
+                            <Path Data="M 0 0 L 4 4 L 8 0" Stroke="{DynamicResource DimBrush}" StrokeThickness="1.5"
+                                  HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"
+                                  IsHitTestVisible="False"/>
+                            <Popup IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom"
+                                   AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+                                <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                                        BorderThickness="1" CornerRadius="6" MaxHeight="320" Margin="0,4,0,0"
+                                        MinWidth="{TemplateBinding ActualWidth}">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                        <ItemsPresenter/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ComboBoxItem">
+                        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                        <Setter Property="Padding" Value="10,6"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ComboBoxItem">
+                                    <Border Name="Bd" Background="Transparent" Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter TextElement.Foreground="{DynamicResource TextBrush}"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsHighlighted" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="DlgCombo" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
             <Setter Property="Height" Value="28"/>
             <Setter Property="MinWidth" Value="180"/>
+        </Style>
+        <!-- Тёмный ListBox: навигация, scan paths, профили -->
+        <Style TargetType="ListBox">
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                        <Setter Property="Padding" Value="8,6"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border Name="Bd" Background="Transparent" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
+                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                        </Trigger>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style x:Key="DlgBtn" TargetType="Button">
             <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
@@ -39,6 +175,22 @@
             <Setter Property="Padding" Value="12,6"/>
             <Setter Property="Margin" Value="0,0,8,8"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1" CornerRadius="14" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Window.Resources>
     <Grid>
@@ -55,7 +207,8 @@
             <Button Content="&#xE8BB;" FontFamily="Segoe MDL2 Assets" Width="36" Height="36"
                     HorizontalAlignment="Right" VerticalAlignment="Center" Click="Close_Click"
                     Background="Transparent" Foreground="{DynamicResource DimBrush}" BorderThickness="0"
-                    Cursor="Hand" ToolTip="Close (Esc)"/>
+                    Cursor="Hand" ToolTip="Close (Esc)"
+                    WindowChrome.IsHitTestVisibleInChrome="True"/>
         </Grid>
         <Grid Grid.Row="1" Margin="16,12,16,12">
             <Grid.ColumnDefinitions>
@@ -63,15 +216,7 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
             <ListBox x:Name="NavList" Grid.Column="0" SelectionChanged="Nav_SelectionChanged"
-                     Background="Transparent" BorderThickness="0">
-                <ListBox.ItemContainerStyle>
-                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
-                        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-                        <Setter Property="Padding" Value="10,8"/>
-                        <Setter Property="Cursor" Value="Hand"/>
-                    </Style>
-                </ListBox.ItemContainerStyle>
-            </ListBox>
+                     Background="Transparent" BorderThickness="0"/>
             <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Margin="24,0,8,0">
                 <Grid>
                     <!-- ============ 0: GENERAL ============ -->
@@ -83,6 +228,8 @@
                                   ToolTip="The small launcher window stays on top"/>
                         <CheckBox Style="{StaticResource DlgCheck}" Content="Start minimized" IsChecked="{Binding StartMinimized}"
                                   ToolTip="Start in the tray: no windows until hotkey or tray click"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="Start with dashboard" IsChecked="{Binding StartupDashboard}"
+                                  ToolTip="FLOMASTER starts with the fullscreen dashboard instead of the small window"/>
                         <TextBlock Text="UPDATES" Style="{StaticResource DlgHeader}"/>
                         <CheckBox Style="{StaticResource DlgCheck}" Content="Check for updates on start" IsChecked="{Binding CheckUpdatesEnabled}"/>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
@@ -111,6 +258,8 @@
                                   ToolTip="The hotkey opens the fullscreen dashboard (off — the small window)"/>
                         <TextBlock Style="{StaticResource DlgDim}" Text="What the hotkey opens: the fullscreen dashboard or the small launcher window."
                                    Margin="0,0,0,10"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="Dashboard on top" IsChecked="{Binding OverlayTopmost}"
+                                  ToolTip="The dashboard stays above other windows"/>
                         <TextBlock Text="SEARCH" Style="{StaticResource DlgHeader}"/>
                         <CheckBox Style="{StaticResource DlgCheck}" Content="Search box enabled" IsChecked="{Binding SearchEnabled}"
                                   ToolTip="Search bar in the dashboard; Ctrl+K focuses it"/>
@@ -124,6 +273,15 @@
                         <ComboBox x:Name="ScaleCombo" Style="{StaticResource DlgCombo}" SelectedItem="{Binding UiScale}"
                                   SelectionChanged="ScaleCombo_SelectionChanged"
                                   ToolTip="Launcher window scale (the dashboard fills the screen and stays adaptive)">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding ., StringFormat={}{0:#0%}}"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Text="STATUS BAR SIZE" Style="{StaticResource DlgHeader}"/>
+                        <ComboBox x:Name="BarScaleCombo" Style="{StaticResource DlgCombo}" SelectedItem="{Binding StatusBarScale}"
+                                  ToolTip="Status bar size: text, chips and icons scale together">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding ., StringFormat={}{0:#0%}}"/>
@@ -160,6 +318,8 @@
                         </ListBox>
                         <TextBlock Style="{StaticResource DlgDim}" Text="Folders scanned for DCC applications on every rescan." Margin="0,0,0,8"/>
                         <TextBlock Text="MAINTENANCE" Style="{StaticResource DlgHeader}"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="Auto EN layout (Houdini/Maya)" IsChecked="{Binding EnLayoutEnabled}"
+                                  ToolTip="Entering Houdini/Maya switches the keyboard to English automatically — Russian layout breaks DCC hotkeys (Alt+Shift inside still works)"/>
                         <WrapPanel>
                             <Button Style="{StaticResource DlgBtn}" Command="{Binding RescanCommand}" Content="Rescan apps"/>
                             <Button Style="{StaticResource DlgBtn}" Command="{Binding AddScanPathCommand}" Content="Add scan path"/>
