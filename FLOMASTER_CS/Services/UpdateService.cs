@@ -42,6 +42,15 @@ namespace FLOMASTER.Services
             return remote > local;
         }
 
+        /// <summary>Юзер решил пропустить эту версию («Пропустить версию» в настройках):
+        /// теги сравниваются без учёта регистра и ведущего «v»/«V». Пустой skip — ничего не пропущено.</summary>
+        public static bool IsSkipped(string tag, string skipVersion)
+        {
+            var skip = (skipVersion ?? "").Trim();
+            if (skip.Length == 0) return false;
+            return string.Equals((tag ?? "").Trim().TrimStart('v', 'V'), skip.TrimStart('v', 'V'), StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <summary>
         /// Тег, URL, заметки релиза и страница релиза из вложений последнего релиза, если он новее текущего.
         /// Качаем версионированный ZIP (exe + ocio): точечная замена одного exe оставляла

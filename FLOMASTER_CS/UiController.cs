@@ -27,9 +27,10 @@ namespace FLOMASTER
             };
         }
 
-        /// <summary>Первое окно при старте: по рульке StartupDashboard.</summary>
+        /// <summary>Первое окно при старте: по рульке StartupDashboard; Start minimized — сразу в трей.</summary>
         public void ShowStartupUi()
         {
+            if (_vm.StartMinimized) return; // окна по хоткею/клику по трею
             if (_vm.StartupDashboard) ShowOverlay();
             else ShowWindow();
         }

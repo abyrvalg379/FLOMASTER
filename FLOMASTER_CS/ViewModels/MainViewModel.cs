@@ -54,6 +54,9 @@ namespace FLOMASTER.ViewModels
         public ICommand AddScanPathCommand { get; private set; }
         public ICommand RescanCommand { get; private set; }
         public ICommand ViewLogCommand { get; private set; }
+        public ICommand CheckNowCommand { get; private set; }
+        public ICommand OpenLogsFolderCommand { get; private set; }
+        public ICommand RemoveScanPathCommand { get; private set; }
         public ICommand CreateShortcutCommand { get; private set; }
         public ICommand CreateDesktopShortcutCommand { get; private set; }
         public ICommand OpenRecentFileCommand { get; private set; }
@@ -91,6 +94,7 @@ namespace FLOMASTER.ViewModels
             // пресеты старых сканов без версии в имени («Blender» ×2) — плитки-близнецы;
             // подтягиваем версию из exe, конфиг переписываем только если что-то изменилось
             SelfHealPresetNames();
+            Services.Logger.MinLevel = _config.LogLevel;
             Logger.Log("ViewModel", "Config loaded", "info");
             UpdateService.CleanupOldInstall();
             StartUpdateCheck();
@@ -136,6 +140,15 @@ namespace FLOMASTER.ViewModels
             AddScanPathCommand = new RelayCommand(_ => AddScanPath());
             RescanCommand = new RelayCommand(_ => RescanApps());
             ViewLogCommand = new RelayCommand(_ => RefreshLogEntries());
+            CheckNowCommand = new RelayCommand(_ => RunUpdateCheckCore(initialDelay: false));
+            OpenLogsFolderCommand = new RelayCommand(_ => OpenLogsFolder());
+            RemoveScanPathCommand = new RelayCommand<string>(path =>
+            {
+                if (path == null || !_config.ScanPaths.Remove(path)) return;
+                _store.Save(_config);
+                OnPropertyChanged(nameof(ScanPaths));
+                StatusText = "Scan path removed";
+            });
             CreateShortcutCommand = new RelayCommand(_ => CreateShortcut());
             CreateDesktopShortcutCommand = new RelayCommand(_ => CreateDesktopShortcut());
             OpenRecentFileCommand = new RelayCommand<string>(file => OpenRecentFile(file));
@@ -182,6 +195,38 @@ namespace FLOMASTER.ViewModels
         /// <summary>ENV применённого профиля, «KEY=VALUE» построчно. Эфемерное, как ArgsText:
         /// персист при SaveProfile; при запуске берётся только если пресет ещё профильный.</summary>
         public string EnvText { get => _envText; set => SetProperty(ref _envText, value); }
+
+        // ---- Статус-бар: состояние лаунчера (точка Ready зелёная / Launching-Scanning оранжевая) ----
+
+        private LauncherState _state = LauncherState.Ready;
+        private readonly System.Windows.Threading.DispatcherTimer _pulseTimer =
+            new() { Interval = TimeSpan.FromSeconds(3) };
+
+        /// <summary>Состояние для статус-бара.</summary>
+        public LauncherState State
+        {
+            get => _state;
+            set { if (SetProperty(ref _state, value)) OnPropertyChanged(nameof(IsBusy)); }
+        }
+
+        /// <summary>Длительная операция идёт — тонкий индикатор прогресса в статус-баре.</summary>
+        public bool IsBusy => _state != LauncherState.Ready;
+
+        /// <summary>Краткая операция (запуск DCC): точка вспыхивает и гаснет через 3с.</summary>
+        private void PulseState(LauncherState state)
+        {
+            State = state;
+            _pulseTimer.Stop();
+            _pulseTimer.Tick += PulseBack;
+            _pulseTimer.Start();
+        }
+
+        private void PulseBack(object? s, EventArgs e)
+        {
+            _pulseTimer.Stop();
+            _pulseTimer.Tick -= PulseBack;
+            State = LauncherState.Ready;
+        }
         public Preset SelectedPreset { get => _selectedPreset; set { if (SetProperty(ref _selectedPreset, value)) { RefreshQuickCommands(); RebuildRoleRows(); } } }
         public OcioConfig SelectedOcio
         {
@@ -193,6 +238,7 @@ namespace FLOMASTER.ViewModels
                     UpdateOcioRoles();
                     RebuildRoleRows();
                     OnPropertyChanged(nameof(NoOcioActive));
+                    OnPropertyChanged(nameof(CurrentOcioName));
                 }
             }
         }
@@ -293,6 +339,72 @@ namespace FLOMASTER.ViewModels
             }
         }
 
+        /// <summary>Старт свёрнутым в трей: окна не показываются до хоткея/клика по трею.</summary>
+        public bool StartMinimized
+        {
+            get => _config.StartMinimized;
+            set { _config.StartMinimized = value; _store.Save(_config); OnPropertyChanged(); }
+        }
+
+        /// <summary>Масштаб интерфейса (1.0/1.25/1.5): окна применяют LayoutTransform при изменении.</summary>
+        public double UiScale
+        {
+            get => _config.UiScale;
+            set
+            {
+                var s = value <= 0 ? 1.0 : value;
+                _config.UiScale = s;
+                _store.Save(_config);
+                OnPropertyChanged();
+            }
+        }
+
+        /// <summary>Поле поиска включено (Ctrl+K / строка в дашборде).</summary>
+        public bool SearchEnabled
+        {
+            get => _config.SearchEnabled;
+            set { _config.SearchEnabled = value; _store.Save(_config); OnPropertyChanged(); }
+        }
+
+        /// <summary>Минимальный уровень лога (debug/info/warn/error) — применяется сразу.</summary>
+        public string LogLevel
+        {
+            get => _config.LogLevel;
+            set
+            {
+                _config.LogLevel = value ?? "info";
+                Services.Logger.MinLevel = _config.LogLevel;
+                _store.Save(_config);
+                OnPropertyChanged();
+            }
+        }
+
+        /// <summary>Версия, которую пропустили («Пропустить версию» в настройках обновлений).</summary>
+        public string SkipVersion
+        {
+            get => _config.SkipVersion;
+            set { _config.SkipVersion = value?.Trim() ?? ""; _store.Save(_config); OnPropertyChanged(); }
+        }
+
+        /// <summary>Папки сканирования приложений (редактируются в настройках; List конфига живой).</summary>
+        public List<string> ScanPaths => _config.ScanPaths;
+
+        /// <summary>Текущее имя OCIO для статус-бара (NO OCIO — псевдо-конфиг).</summary>
+        public string CurrentOcioName => SelectedOcio?.Name ?? Services.ConfigManager.NoOcioName;
+
+        private void OpenLogsFolder()
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                    "explorer.exe", $"/select,\"{Services.Logger.LogFilePath}\"") { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                StatusText = $"Log folder: {ex.Message}";
+            }
+        }
+
         /// <summary>Строка статуса обновления для Settings (пустая = не показывать).</summary>
         public string UpdateInfoText
         {
@@ -355,15 +467,32 @@ namespace FLOMASTER.ViewModels
 
         private readonly System.Windows.Threading.DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromHours(6) };
 
-        private async void StartUpdateCheck()
+        private void StartUpdateCheck()
         {
-            if (_checkingUpdates || !_config.CheckUpdates || _updateActive) return;
+            if (!_config.CheckUpdates) return; // автопроверка уважает галку; «Проверить сейчас» — нет
+            RunUpdateCheckCore(initialDelay: true);
+        }
+
+        private async void RunUpdateCheckCore(bool initialDelay)
+        {
+            if (_checkingUpdates || _updateActive) return;
             _checkingUpdates = true;
             try
             {
-                await Task.Delay(3000); // даём окну спокойно стартовать
+                if (initialDelay) await Task.Delay(3000); // даём окну спокойно стартовать
                 var (tag, url, isZip, notes, htmlUrl) = await UpdateService.CheckAsync();
-                if (tag == null || url == null) { Logger.Log("Update", "Up to date", "info"); return; }
+                if (tag == null || url == null)
+                {
+                    Logger.Log("Update", "Up to date", "info");
+                    if (!initialDelay) StatusText = "Up to date";
+                    return;
+                }
+                if (UpdateService.IsSkipped(tag, _config.SkipVersion))
+                {
+                    Logger.Log("Update", $"Update {tag} skipped (user setting)", "info");
+                    if (!initialDelay) StatusText = $"Update {tag} skipped";
+                    return;
+                }
 
                 _updateTag = tag;
                 _updateUrl = url;
@@ -600,6 +729,8 @@ namespace FLOMASTER.ViewModels
                 return;
             }
 
+            PulseState(LauncherState.Launching); // точка статус-бара гаснет через 3с
+
             Logger.Log(SelectedPreset.Name, SelectedPreset.Exe, SelectedOcio?.Name ?? "", args);
             var hint = OcioMissingHint();
             StatusText = string.IsNullOrEmpty(args) ? $"Launched: {SelectedPreset.Name}" : $"Launched: {SelectedPreset.Name} + {args}";
@@ -767,14 +898,16 @@ namespace FLOMASTER.ViewModels
         // Ручной порядок плиток (драг в дашборде) переживает rescan: ключ exe+args → старый индекс
         private static string PresetKey(Preset p) => $"{p.Exe}\x1{p.Args ?? ""}".ToLowerInvariant();
 
-        private void RescanApps()
+        private async void RescanApps()
         {
+            State = LauncherState.Scanning; // статус-бар: оранжевая точка + тонкий прогресс
             var prevIndex = new Dictionary<string, int>();
             for (var i = 0; i < _config.Presets.Count; i++)
                 if (!prevIndex.ContainsKey(PresetKey(_config.Presets[i])))
                     prevIndex[PresetKey(_config.Presets[i])] = i;
             _config.Presets.Clear();
-            var scanned = DccScanner.Scan(_config.ScanPaths);
+            // скан вне UI-потока: окно не замерзает, статус-бар живёт
+            var scanned = await System.Threading.Tasks.Task.Run(() => DccScanner.Scan(_config.ScanPaths));
             foreach (var app in scanned
                          .Select((p, i) => (p, i))
                          .OrderBy(x => prevIndex.TryGetValue(PresetKey(x.p), out var idx) ? idx : int.MaxValue)
@@ -784,6 +917,7 @@ namespace FLOMASTER.ViewModels
             SelfHealPresetNames(); // источники без версии (реестр/манифесты) — догнать до Save
             _store.Save(_config);
             RefreshPresets();
+            State = LauncherState.Ready;
             StatusText = $"Found {scanned.Count} applications";
             Logger.Log("Rescan", $"Found {scanned.Count} applications", "info");
         }

@@ -39,6 +39,21 @@ namespace FLOMASTER.Models
         /// <summary>При старте показывать полноэкранный дашборд (false — маленькое окно).</summary>
         public bool StartupDashboard { get; set; } = false;
 
+        /// <summary>Старт свёрнутым в трей: окна не показываются, лаунчер доступен по хоткею/трею.</summary>
+        public bool StartMinimized { get; set; } = false;
+
+        /// <summary>Версия, которую юзер решил пропустить («v2.7.0»): баннер на неё не реагирует.</summary>
+        public string SkipVersion { get; set; } = "";
+
+        /// <summary>Масштаб интерфейса лаунчера (1.0 / 1.25 / 1.5), LayoutTransform поверх PMv2.</summary>
+        public double UiScale { get; set; } = 1.0;
+
+        /// <summary>Поле поиска включено (Ctrl+K / строка в дашборде).</summary>
+        public bool SearchEnabled { get; set; } = true;
+
+        /// <summary>Минимальный уровень лога: debug / info / warn / error.</summary>
+        public string LogLevel { get; set; } = "info";
+
         /// <summary>Сортировка списка проектов: name (алфавит) | date (свежие сверху) | app (по софтам). Аддитивно.</summary>
         public string ProjectsSort { get; set; } = "name";
 

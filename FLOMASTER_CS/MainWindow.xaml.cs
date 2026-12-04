@@ -18,6 +18,24 @@ namespace FLOMASTER
     {
         private const int BaseHeight = 560; // свёрнутое окно вмещает весь стек вкладок + ARGUMENTS (32 из них — шапка)
 
+        /// <summary>Масштаб интерфейса (1.0/1.25/1.5) из настроек.</summary>
+        private double S => _viewModel.UiScale <= 0 ? 1.0 : _viewModel.UiScale;
+
+        /// <summary>Масштаб: LayoutTransform контента + пропорциональный размер окна; правый верхний угол на месте.</summary>
+        private void ApplyUiScale()
+        {
+            var s = S;
+            LayoutTransform = s > 1.001 ? new System.Windows.Media.ScaleTransform(s, s) : null;
+            Width = 440 * s;
+            MinHeight = BaseHeight * s;
+            MaxHeight = Math.Max(940, 940 * s);
+            Height = BaseHeight * s;
+            Left = SystemParameters.WorkArea.Right - Width;
+        }
+
+        private void OpenSettings() =>
+            new FLOMASTER.Dialogs.SettingsDialog(_viewModel) { Owner = this }.ShowDialog();
+
         private readonly MainViewModel _viewModel;
         private readonly UiController? _ui;
 
@@ -46,6 +64,18 @@ namespace FLOMASTER
                 }
             };
 
+            // Статус-бар: настройка/журнал(папка логов)/трей
+            StatusBarCtl.SettingsRequested += (_, _) => OpenSettings();
+            StatusBarCtl.LogRequested += (_, _) => _viewModel.OpenLogsFolderCommand.Execute(null);
+            StatusBarCtl.TrayMinimizeRequested += (_, _) => Hide(); // трей живёт на уровне приложения
+
+            // Масштаб интерфейса: окно растёт пропорционально, контент скейлится LayoutTransform'ом
+            ApplyUiScale();
+            _viewModel.PropertyChanged += (s, e) =>
+            {
+                if (e.PropertyName == nameof(MainViewModel.UiScale)) ApplyUiScale();
+            };
+
             // Раскрытие панелей анимирует высоту окна (тема применяется на уровне App)
             _viewModel.PropertyChanged += (s, e) =>
             {
@@ -56,7 +86,7 @@ namespace FLOMASTER
                     e.PropertyName == nameof(_viewModel.ProfilesPanelVisible) ||
                     e.PropertyName == nameof(_viewModel.ProjectsPanelVisible))
                 {
-                    double h = BaseHeight;
+                    double h = BaseHeight * S;
                     if (_viewModel.RecentPanelVisible) h += 200;
                     if (_viewModel.ArgsPanelVisible) h += 200;
                     if (_viewModel.SettingsPanelVisible) h += 200;
@@ -188,10 +218,16 @@ namespace FLOMASTER
 
         private void CaptionClose_Click(object sender, RoutedEventArgs e) => Close();
 
-        /// <summary>Запись хоткея съедает всё, включая Esc (маленькое окно Esc-слоёв не имеет).</summary>
+        /// <summary>Запись хоткея съедает всё, включая Esc (маленькое окно Esc-слоёв не имеет). Ctrl+, — настройки.</summary>
         protected override void OnPreviewKeyDown(KeyEventArgs e)
         {
             if (Services.UiHelper.HandleHotkeyRecordingPreview(_viewModel, e)) return;
+            if (e.Key == Key.OemComma && (Keyboard.Modifiers & ModifierKeys.Control) != 0)
+            {
+                OpenSettings(); // Ctrl+, — настройки
+                e.Handled = true;
+                return;
+            }
             base.OnPreviewKeyDown(e);
         }
 

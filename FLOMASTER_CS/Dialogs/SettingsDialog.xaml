@@ -1,0 +1,232 @@
+<Window x:Class="FLOMASTER.Dialogs.SettingsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Settings" Height="560" Width="780" MinHeight="480" MinWidth="640"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource BgBrush}">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="40" ResizeBorderThickness="0" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+    <Window.Resources>
+        <Style x:Key="DlgText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="DlgDim" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource DimBrush}"/>
+            <Setter Property="FontSize" Value="11"/>
+        </Style>
+        <Style x:Key="DlgHeader" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource DimBrush}"/>
+            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,18,0,8"/>
+        </Style>
+        <Style x:Key="DlgCheck" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+        <Style x:Key="DlgCombo" TargetType="ComboBox">
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="MinWidth" Value="180"/>
+        </Style>
+        <Style x:Key="DlgBtn" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="Margin" Value="0,0,8,8"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+    </Window.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="40"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <!-- шапка: перетаскивание через WindowChrome, кнопка закрытия -->
+        <Grid Grid.Row="0" Background="{DynamicResource PanelBrush}">
+            <StackPanel Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Center">
+                <Rectangle Width="22" Height="3" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <TextBlock Text="SETTINGS" Foreground="{DynamicResource TextBrush}" FontSize="14" FontWeight="SemiBold"/>
+            </StackPanel>
+            <Button Content="&#xE8BB;" FontFamily="Segoe MDL2 Assets" Width="36" Height="36"
+                    HorizontalAlignment="Right" VerticalAlignment="Center" Click="Close_Click"
+                    Background="Transparent" Foreground="{DynamicResource DimBrush}" BorderThickness="0"
+                    Cursor="Hand" ToolTip="Close (Esc)"/>
+        </Grid>
+        <Grid Grid.Row="1" Margin="16,12,16,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="200"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <ListBox x:Name="NavList" Grid.Column="0" SelectionChanged="Nav_SelectionChanged"
+                     Background="Transparent" BorderThickness="0">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                        <Setter Property="Padding" Value="10,8"/>
+                        <Setter Property="Cursor" Value="Hand"/>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+            </ListBox>
+            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Margin="24,0,8,0">
+                <Grid>
+                    <!-- ============ 0: GENERAL ============ -->
+                    <StackPanel x:Name="Section0">
+                        <TextBlock Text="STARTUP" Style="{StaticResource DlgHeader}"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="Start with Windows" IsChecked="{Binding AutoStartEnabled}"
+                                  ToolTip="FLOMASTER starts when you log in"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="Always on top" IsChecked="{Binding TopMostEnabled}"
+                                  ToolTip="The small launcher window stays on top"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="Start minimized" IsChecked="{Binding StartMinimized}"
+                                  ToolTip="Start in the tray: no windows until hotkey or tray click"/>
+                        <TextBlock Text="UPDATES" Style="{StaticResource DlgHeader}"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="Check for updates on start" IsChecked="{Binding CheckUpdatesEnabled}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <Button Style="{StaticResource DlgBtn}" Command="{Binding CheckNowCommand}" Content="Check now"/>
+                            <TextBlock Style="{StaticResource DlgText}" Text="Skip version:" Margin="8,0,8,0"/>
+                            <TextBox Width="110" Height="26" VerticalContentAlignment="Center"
+                                     Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}"
+                                     BorderBrush="{DynamicResource BorderBrush}"
+                                     Text="{Binding SkipVersion, UpdateSourceTrigger=LostFocus}"
+                                     ToolTip="Ignore this release, e.g. v2.7.0 (clear to un-skip)"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <!-- ============ 1: BEHAVIOUR ============ -->
+                    <StackPanel x:Name="Section1" Visibility="Collapsed">
+                        <TextBlock Text="GLOBAL HOTKEY" Style="{StaticResource DlgHeader}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <CheckBox Style="{StaticResource DlgCheck}" Content="Global hotkey" IsChecked="{Binding HotkeyEnabled}"
+                                      VerticalAlignment="Center" Margin="0,0,14,0"
+                                      ToolTip="Global hotkey shows FLOMASTER over everything"/>
+                            <Button Content="{Binding HotkeyButtonLabel}" Command="{Binding ToggleHotkeyRecordCommand}"
+                                    Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}"
+                                    BorderBrush="{DynamicResource BorderBrush}" Padding="12,6" Cursor="Hand"
+                                    MinWidth="120" ToolTip="Click, then press the combination (Esc cancels)"/>
+                        </StackPanel>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="Hotkey → dashboard" IsChecked="{Binding HotkeyOpensDashboard}"
+                                  ToolTip="The hotkey opens the fullscreen dashboard (off — the small window)"/>
+                        <TextBlock Style="{StaticResource DlgDim}" Text="What the hotkey opens: the fullscreen dashboard or the small launcher window."
+                                   Margin="0,0,0,10"/>
+                        <TextBlock Text="SEARCH" Style="{StaticResource DlgHeader}"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="Search box enabled" IsChecked="{Binding SearchEnabled}"
+                                  ToolTip="Search bar in the dashboard; Ctrl+K focuses it"/>
+                        <TextBlock Style="{StaticResource DlgDim}" Text="Ctrl+K focuses the search box (dashboard)."/>
+                    </StackPanel>
+                    <!-- ============ 2: APPEARANCE ============ -->
+                    <StackPanel x:Name="Section2" Visibility="Collapsed">
+                        <TextBlock Text="THEME" Style="{StaticResource DlgHeader}"/>
+                        <ComboBox Style="{StaticResource DlgCombo}" ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}"/>
+                        <TextBlock Text="INTERFACE SCALE" Style="{StaticResource DlgHeader}"/>
+                        <ComboBox x:Name="ScaleCombo" Style="{StaticResource DlgCombo}" SelectedItem="{Binding UiScale}"
+                                  SelectionChanged="ScaleCombo_SelectionChanged"
+                                  ToolTip="Launcher window scale (the dashboard fills the screen and stays adaptive)">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding ., StringFormat={}{0:#0%}}"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Text="ANIMATION" Style="{StaticResource DlgHeader}"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="Launcher animation" IsChecked="{Binding AnimationEnabled}"
+                                  ToolTip="Height animation of the small launcher window"/>
+                    </StackPanel>
+                    <!-- ============ 3: APPS & SCANNING ============ -->
+                    <StackPanel x:Name="Section3" Visibility="Collapsed">
+                        <TextBlock Text="SCAN PATHS" Style="{StaticResource DlgHeader}"/>
+                        <ListBox x:Name="ScanPathsList" ItemsSource="{Binding ScanPaths}" Height="110"
+                                 Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                                 BorderThickness="1" Margin="0,0,0,8">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="4,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{Binding}" Style="{StaticResource DlgText}"
+                                                   FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+                                        <Button Grid.Column="1" Content="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="10"
+                                                Background="Transparent" Foreground="{DynamicResource DimBrush}" BorderThickness="0"
+                                                Cursor="Hand" Margin="8,0,0,0"
+                                                Command="{Binding DataContext.RemoveScanPathCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}" ToolTip="Remove scan path"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Style="{StaticResource DlgDim}" Text="Folders scanned for DCC applications on every rescan." Margin="0,0,0,8"/>
+                        <TextBlock Text="MAINTENANCE" Style="{StaticResource DlgHeader}"/>
+                        <WrapPanel>
+                            <Button Style="{StaticResource DlgBtn}" Command="{Binding RescanCommand}" Content="Rescan apps"/>
+                            <Button Style="{StaticResource DlgBtn}" Command="{Binding AddScanPathCommand}" Content="Add scan path"/>
+                            <Button Style="{StaticResource DlgBtn}" Command="{Binding ExportSettingsCommand}" Content="Export"/>
+                            <Button Style="{StaticResource DlgBtn}" Command="{Binding ImportSettingsCommand}" Content="Import"/>
+                        </WrapPanel>
+                        <TextBlock Style="{StaticResource DlgDim}" Text="Export/Import carry profiles, roots and theme between machines (.flomaster)."/>
+                    </StackPanel>
+                    <!-- ============ 4: PROFILES & COLOR ============ -->
+                    <StackPanel x:Name="Section4" Visibility="Collapsed">
+                        <TextBlock Text="DEFAULT OCIO" Style="{StaticResource DlgHeader}"/>
+                        <ComboBox Style="{StaticResource DlgCombo}" ItemsSource="{Binding OcioConfigs}" SelectedItem="{Binding DefaultOcio}"
+                                  DisplayMemberPath="Name" ToolTip="Used when launching from tray"/>
+                        <TextBlock Text="PROFILES" Style="{StaticResource DlgHeader}"/>
+                        <ListBox x:Name="ProfilesList" ItemsSource="{Binding Profiles}" Height="150"
+                                 Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                                 BorderThickness="1" Margin="0,0,0,8">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="4,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{Binding Name}" Style="{StaticResource DlgText}" FontWeight="SemiBold" Margin="0,0,12,0"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding PresetName}" Style="{StaticResource DlgDim}" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <Button Grid.Column="2" Content="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="10"
+                                                Background="Transparent" Foreground="{DynamicResource DimBrush}" BorderThickness="0"
+                                                Cursor="Hand" Margin="8,0,0,0"
+                                                Command="{Binding DataContext.DeleteProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}" ToolTip="Delete profile"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Style="{StaticResource DlgDim}" Text="Profiles are created from the dashboard: select app + OCIO + args, then Save current as profile."/>
+                    </StackPanel>
+                    <!-- ============ 5: MAINTENANCE ============ -->
+                    <StackPanel x:Name="Section5" Visibility="Collapsed">
+                        <TextBlock Text="SYNC" Style="{StaticResource DlgHeader}"/>
+                        <WrapPanel>
+                            <Button Style="{StaticResource DlgBtn}" Command="{Binding SetSyncFolderCommand}" Content="Sync folder…"
+                                    ToolTip="Folder shared between your machines (Dropbox/OneDrive/NAS): profiles, roots and theme travel automatically"/>
+                        </WrapPanel>
+                        <TextBlock Text="SHORTCUTS" Style="{StaticResource DlgHeader}"/>
+                        <WrapPanel>
+                            <Button Style="{StaticResource DlgBtn}" Command="{Binding CreateShortcutCommand}" Content="App shortcut"
+                                    ToolTip="Desktop shortcut with OCIO env for the selected app"/>
+                            <Button Style="{StaticResource DlgBtn}" Command="{Binding CreateDesktopShortcutCommand}" Content="Launcher shortcut"
+                                    ToolTip="Desktop shortcut for FLOMASTER"/>
+                        </WrapPanel>
+                        <TextBlock Text="LOG" Style="{StaticResource DlgHeader}"/>
+                        <WrapPanel>
+                            <Button Style="{StaticResource DlgBtn}" Command="{Binding OpenLogsFolderCommand}" Content="Open log folder"/>
+                            <TextBlock Text="Level:" Style="{StaticResource DlgText}" Margin="8,0,8,0"/>
+                            <ComboBox x:Name="LevelCombo" Style="{StaticResource DlgCombo}" Width="120" SelectionChanged="LevelCombo_SelectionChanged">
+                                <ComboBoxItem Content="Debug"/>
+                                <ComboBoxItem Content="Info"/>
+                                <ComboBoxItem Content="Warning"/>
+                                <ComboBoxItem Content="Error"/>
+                            </ComboBox>
+                        </WrapPanel>
+                    </StackPanel>
+                </Grid>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</Window>

@@ -105,6 +105,11 @@ namespace FLOMASTER
             _vm.Profiles.CollectionChanged += (_, _) => RebuildProfileTiles();
             _vm.RecentFiles.CollectionChanged += (_, _) => RebuildRecentTiles();
 
+            // статус-бар: настройка/журнал/трей — хозяин окна решает, что открывать
+            StatusBarCtl.SettingsRequested += (_, _) => OpenSettings();
+            StatusBarCtl.LogRequested += (_, _) => LogBtn_Click(this, new RoutedEventArgs());
+            StatusBarCtl.TrayMinimizeRequested += (_, _) => Hide(); // иконка в трее остаётся
+
             // Живые тексты (статус, апдейт, варнинги) — прокси-свойства с INPC
             _vm.PropertyChanged += (_, e) =>
             {
@@ -1578,9 +1583,11 @@ namespace FLOMASTER
         private void LogDrawerClose_Click(object sender, RoutedEventArgs e) =>
             LogDrawer.Visibility = Visibility.Collapsed;
 
-        private void DefaultOcioCombo_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        /// <summary>Диалог настроек (⚙ в статус-баре, Ctrl+,).</summary>
+        private void OpenSettings()
         {
-            if (sender is System.Windows.Controls.ComboBox combo) combo.IsDropDownOpen = false;
+            var dlg = new FLOMASTER.Dialogs.SettingsDialog(_vm) { Owner = this };
+            dlg.ShowDialog();
         }
 
         // ---- Клавиатурная навигация: стрелки по видимым плиткам ----
@@ -1632,8 +1639,6 @@ namespace FLOMASTER
 
         private void MoveNavFocus(bool down)
         {
-            if (ThemeCombo.IsDropDownOpen || DefaultOcioCombo.IsDropDownOpen) return;
-
             var buttons = NavButtons();
             if (buttons.Count == 0) return;
 
@@ -1699,10 +1704,23 @@ namespace FLOMASTER
         {
             // запись хоткея съедает всё, включая Esc — до дропдаунов и слоёв закрытия
             if (UiHelper.HandleHotkeyRecordingPreview(_vm, e)) return;
+            if (e.Key == Key.OemComma && (Keyboard.Modifiers & ModifierKeys.Control) != 0)
+            {
+                OpenSettings(); // Ctrl+, — настройки из дашборда
+                e.Handled = true;
+                return;
+            }
+            if (e.Key == Key.K && (Keyboard.Modifiers & ModifierKeys.Control) != 0
+                && _vm.SearchEnabled && BrowserDrawer.Visibility != Visibility.Visible)
+            {
+                SearchBox.Focus(); // Ctrl+K — фокус в поиск
+                e.Handled = true;
+                return;
+            }
             if (e.Key == Key.Escape)
             {
-                // открытый дропдаун комбо гасит Esc сам — окно не закрываем
-                if (ThemeCombo.IsDropDownOpen || DefaultOcioCombo.IsDropDownOpen) return;
+                // открытый дропдаун контекст-меню гасит Esc сам — окно не закрываем
+                if (ContextMenu != null && ContextMenu.IsOpen) return;
                 // слои: браузер → шторка лога → пикер ролей → окно
                 if (BrowserDrawer.Visibility == Visibility.Visible)
                 {
@@ -1738,10 +1756,9 @@ namespace FLOMASTER
                      or Key.NumPad1 or Key.NumPad2 or Key.NumPad3 or Key.NumPad4 or Key.NumPad5
                      or Key.NumPad6 or Key.NumPad7 or Key.NumPad8 or Key.NumPad9)
             {
-                // клавиатурный лаунч: цифра = N-я видимая плитка приложений; набор текста и дропдауны — гвард
+                // клавиатурный лаунч: цифра = N-я видимая плитка приложений; набор текста — гвард
                 if (!SearchBox.IsKeyboardFocusWithin && !BrowserSearch.IsKeyboardFocusWithin
-                    && !BrowserPathBox.IsKeyboardFocusWithin
-                    && !ThemeCombo.IsDropDownOpen && !DefaultOcioCombo.IsDropDownOpen)
+                    && !BrowserPathBox.IsKeyboardFocusWithin)
                 {
                     var digit = e.Key >= Key.NumPad1 && e.Key <= Key.NumPad9
                         ? (int)e.Key - (int)Key.NumPad1

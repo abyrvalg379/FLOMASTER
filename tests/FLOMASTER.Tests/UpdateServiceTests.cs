@@ -129,5 +129,18 @@ namespace FLOMASTER.Tests
             Assert.Equal("", UpdateService.CleanupNotes(null));
             Assert.Equal("", UpdateService.CleanupNotes("   \n  "));
         }
+        // ---- IsSkipped: «Пропустить версию» ----
+
+        [Theory]
+        [InlineData("v2.7.0", "v2.7.0", true)]
+        [InlineData("2.7.0", "v2.7.0", true)]
+        [InlineData("V2.7.0", "v2.7.0", true)]
+        [InlineData("v2.7.1", "v2.7.0", false)]
+        [InlineData("v2.6.4", "", false)]
+        [InlineData("v2.6.4", null, false)]
+        public void IsSkipped_MatchesTagCaseAndVInsensitive(string tag, string skip, bool expected)
+        {
+            Assert.Equal(expected, UpdateService.IsSkipped(tag, skip));
+        }
     }
 }
