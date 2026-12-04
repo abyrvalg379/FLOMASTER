@@ -38,13 +38,20 @@
 
 ---
 
-## What's New in v2.6.3
+## What's New in v2.7
 
-- **Customizable global hotkey** — the hotkey is no longer locked to Ctrl+Alt+F. A recorder button next to the *Global hotkey* checkbox (widget Settings and the dashboard's BEHAVIOUR): click it, press the combination you want, Esc cancels. Any letter, digit or F1–F12 with at least one modifier (Ctrl/Alt/Shift/Win); the label always shows the current combination. The choice travels with Settings Export and the sync folder; a broken value in the config silently falls back to the default. Fixed along the way: the *Hotkey → dashboard* checkbox in the dashboard now truly reads and writes the setting
-- **Project folder browser** — "+" in PROJECTS (dashboard) opens a built-in folder browser, so adding projects no longer means a round-trip through Windows Explorer. Drives and folders are navigable inside FLOMASTER; folders containing a DCC project file (searched up to three levels deep) carry an extension badge (`blend`, `hip`, `ma`, `nk`…), and the project files themselves are listed as rows — click opens the file in the right DCC, the row's "+" adds its parent folder to the roots without entering it. Name filter, a "project folders only" mode, an editable path box (type a path, press Enter) and Backspace/↑ to go up. Adding a folder selects it immediately
-- **Drag-and-drop root order** — the PROJECTS root chips can be reordered by dragging: a ghost of the chip follows the cursor while the others glide aside with animation; the order persists in the config and travels with the sync folder. A short click still selects, right-click still removes
+- **Interface overhaul** — the overloaded bottom bar is gone. A compact **status bar** (both windows): a colored state dot (Ready / Launching / Scanning), clickable Theme and OCIO chips, the update indicator, the app version, and settings / log / tray icons. Long operations show inline progress — Rescan no longer freezes the window. All settings moved into a **Settings dialog** (gear or `Ctrl+,`) with six sections: General, Behaviour, Appearance, Apps & scanning, Profiles & color, Maintenance — every old checkbox found a new home, plus new ones: Start minimized, Skip version, interface scale (100/125/150%), status bar size, removable scan paths, log level, and an *Open log folder* button
+- **Lists redesigned** — PROJECTS: full file names (no ellipsis), the path moved to a tooltip, extension pills, and **pinning** files to the top. Applications: the baked-arguments mode became a badge (`X MODE`), hover actions (launch / arguments / delete) and a context menu with *Arguments…*, *Open folder*, *Delete preset*. RECENT FILES: a project color dot, the type pill, the last-opened time; *Clear* asks for confirmation; the empty state offers *Open file…*
+- **Profiles wizard** — an empty PROFILES section offers **Create profile…**: name, application, OCIO, optional arguments. *Save current as profile* stays as the quick path — both entry points share one save routine. One click on a profile still launches it
+- **Search history** — Enter in the search box records the query; focusing the empty box drops down the last 10 queries (`Ctrl+K` focuses the box). Substring matching unchanged
+- **Running instances grouped** — several instances of one DCC collapse into a single `NukeX 17.1v2 x7` chip: click to expand into individual instances, per-instance focus, graceful *Close* (groups ask for confirmation). The panel refreshes itself every 5 seconds
+- **Themed tooltips and menus** — tooltips and context menus are dark, semi-transparent and rounded now (they used to be system-white). Secondary text is 18% more readable across all seven themes. The app version shows once — in the status bar
+- **Settings migration** — v2.6.3 settings migrate as-is; recent files gain per-file timestamps (last opened). COLOR CONFIG labels normalized: *No OCIO*, *OCIO Config*
 
-Smoke 21/21, unit tests 179.
+Smoke 21/21, unit tests 215.
+
+### [v2.6.3](https://github.com/abyrvalg379/FLOMASTER/releases/tag/v2.6.3) — customizable hotkey, project browser, draggable roots
+Customizable global hotkey (recorder, travels with Settings Export and sync), a built-in project folder browser ("+" in PROJECTS: drives, extension badges, file rows) and drag-and-drop root ordering with animation. Smoke 21/21, unit tests 179.
 
 ### [v2.6.2](https://github.com/abyrvalg379/FLOMASTER/releases/tag/v2.6.2) — auto EN keyboard layout
 Auto English keyboard layout for Houdini and Maya (hotkeys die in a non-Latin layout): an embedded background guard switches the layout on entering the DCC, Alt+Shift inside still works. Off by default; travels with Settings Export.
