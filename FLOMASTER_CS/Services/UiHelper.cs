@@ -35,6 +35,19 @@ namespace FLOMASTER.Services
             return t.Date == DateTime.Today ? t.ToString("HH:mm") : t.ToString("dd.MM.yy");
         }
 
+        /// <summary>История поиска: дедуп без учёта регистра, свежий сверху, cap. Мутирует список.</summary>
+        public static void PushSearchHistory(List<string> history, string query, int cap = 10)
+        {
+            var q = (query ?? "").Trim();
+            if (q.Length == 0) return;
+            history.RemoveAll(x => x.Equals(q, StringComparison.OrdinalIgnoreCase));
+            history.Insert(0, q);
+            if (history.Count > cap) history.RemoveAt(cap);
+        }
+
+        /// <summary>Заголовок чипа группы запущенных инстансов: «NukeX 17.1v2 ×3».</summary>
+        public static string RunningGroupLabel(string presetName, int count) => $"{presetName} ×{count}";
+
         /// <summary>Детерминированный цвет по корню проекта (hue из хэша): бейдж проекта в Recent.</summary>
         public static SolidColorBrush RootBrush(string root)
         {

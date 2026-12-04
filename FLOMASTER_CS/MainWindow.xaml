@@ -351,9 +351,7 @@
                         <TextBlock Text="FLOMASTER" Foreground="{DynamicResource AccentBrush}" FontSize="22" FontWeight="Bold"
                                    HorizontalAlignment="Left" FontFamily="Segoe UI"/>
                         <TextBlock Foreground="{DynamicResource DimBrush}" FontSize="11" Margin="0,2,0,0" FontFamily="Segoe UI">
-                            <Run Text="OCIO Launcher"/>
-                            <Run Text=" " />
-                            <Run Text="{Binding VersionLabel, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}"/>
+                            <Run Text="OCIO Launcher"/><!-- версия переехала в статус-бар -->
                         </TextBlock>
                     </StackPanel>
                 </Grid>

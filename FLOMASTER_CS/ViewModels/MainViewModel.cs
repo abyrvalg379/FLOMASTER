@@ -394,6 +394,16 @@ namespace FLOMASTER.ViewModels
             set { _config.SearchEnabled = value; _store.Save(_config); OnPropertyChanged(); }
         }
 
+        /// <summary>История поисковых запросов (для дропдауна пустого поиска).</summary>
+        public List<string> SearchHistoryList => _config.SearchHistory;
+
+        /// <summary>Enter в поиске — зафиксировать запрос в истории (дедуп, cap 10).</summary>
+        public void PushSearchHistory(string query)
+        {
+            UiHelper.PushSearchHistory(_config.SearchHistory, query);
+            _store.Save(_config);
+        }
+
         /// <summary>Масштаб статус-бара (1.0/1.3/1.6) — применяет ScaleTransform внутри самого бара.</summary>
         public double StatusBarScale
         {

@@ -115,6 +115,9 @@ namespace FLOMASTER.Models
         /// <summary>Минимальный уровень лога: debug / info / warn / error.</summary>
         public string LogLevel { get; set; } = "info";
 
+        /// <summary>История поисковых запросов дашборда (cap 10, свежие сверху).</summary>
+        public List<string> SearchHistory { get; set; } = new();
+
         /// <summary>Сортировка списка проектов: name (алфавит) | date (свежие сверху) | app (по софтам). Аддитивно.</summary>
         public string ProjectsSort { get; set; } = "name";
 

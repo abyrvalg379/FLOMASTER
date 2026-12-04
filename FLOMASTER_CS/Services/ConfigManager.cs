@@ -21,7 +21,25 @@ namespace FLOMASTER.Services
         // Резервированное имя псевдо-конфига «запуск без OCIO» (OcioConfig.IsNoOcio).
         // В launcher_config не хранится, но резервируется, чтобы пользовательский
         // конфиг с таким именем не конфликтовал с ним в списках/профилях.
-        public const string NoOcioName = "NO OCIO";
+        public const string NoOcioName = "No OCIO";
+
+        /// <summary>Миграция регистра подписей 2.7: «NO OCIO» → «No OCIO», «ocio config» → «OCIO Config».
+        /// Ссылки (DefaultOcio, профили) обновляются вместе с именами. true = были изменения.</summary>
+        private static bool NormalizeNames(Config config)
+        {
+            var changed = false;
+            foreach (var c in config.OcioConfigs)
+            {
+                if (c.Name == "NO OCIO") { c.Name = NoOcioName; changed = true; }
+                else if (c.Name == "ocio config") { c.Name = "OCIO Config"; changed = true; }
+            }
+            if (config.DefaultOcio == "NO OCIO") { config.DefaultOcio = NoOcioName; changed = true; }
+            else if (config.DefaultOcio == "ocio config") { config.DefaultOcio = "OCIO Config"; changed = true; }
+            foreach (var p in config.Profiles)
+                if (p.OcioName == "NO OCIO") { p.OcioName = NoOcioName; changed = true; }
+                else if (p.OcioName == "ocio config") { p.OcioName = "OCIO Config"; changed = true; }
+            return changed;
+        }
 
         private readonly string _dir;
         private string ConfigPath => Path.Combine(_dir, "launcher_config.json");
@@ -57,7 +75,7 @@ namespace FLOMASTER.Services
                     return GetDefault();
                 }
 
-                if (NormalizePaths(config)) Save(config); // починенный путь персистится, иначе чинится каждый старт
+                if (NormalizePaths(config) | NormalizeNames(config)) Save(config); // починенные пути/имена персистятся
                 Logger.Log("Config", $"Loaded: {config.Presets.Count} presets, theme={config.Theme}", "info");
                 return config;
             }catch (JsonException ex)

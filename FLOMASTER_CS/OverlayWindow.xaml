@@ -425,12 +425,13 @@
                                        RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
                                 <TextBlock Text="{Binding Title}" Margin="8,0,2,0" VerticalAlignment="Center"/>
                             </StackPanel>
-                            <Button.ContextMenu>
-                                <ContextMenu>
-                                    <MenuItem Header="Focus" Click="RunningFocus_Menu" Tag="{Binding}"/>
-                                    <MenuItem Header="Restart with current selection" Click="RunningRestart_Menu" Tag="{Binding}"/>
-                                </ContextMenu>
-                            </Button.ContextMenu>
+                                <Button.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Focus" Click="RunningFocus_Menu" Tag="{Binding}"/>
+                                        <MenuItem Header="Restart with current selection" Click="RunningRestart_Menu" Tag="{Binding}"/>
+                                        <MenuItem Header="Close (graceful)" Click="RunningClose_Menu" Tag="{Binding}"/>
+                                    </ContextMenu>
+                                </Button.ContextMenu>
                         </Button>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>

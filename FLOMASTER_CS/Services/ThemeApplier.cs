@@ -21,7 +21,9 @@ namespace FLOMASTER.Services
             Application.Current.Resources["AccentBrush"] = ThemeManager.Brush(t.Accent);
             Application.Current.Resources["AccentTextBrush"] = ThemeManager.Brush(string.IsNullOrEmpty(t.AccentText) ? "#FFFFFF" : t.AccentText);
             Application.Current.Resources["TextBrush"] = ThemeManager.Brush(t.Text);
-            Application.Current.Resources["DimBrush"] = ThemeManager.Brush(t.Dim);
+            // контраст вторичных подписей: Dim осветлён на +18% (Этап 4 полировки)
+            Application.Current.Resources["DimBrush"] = new SolidColorBrush(ShiftColor(
+                (Color)ColorConverter.ConvertFromString(t.Dim), 1.18));
             Application.Current.Resources["BorderBrush"] = ThemeManager.Brush(t.Border);
 
             var accentColor = (Color)ColorConverter.ConvertFromString(t.Accent);

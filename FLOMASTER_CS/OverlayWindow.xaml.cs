@@ -53,6 +53,12 @@ namespace FLOMASTER
             /// <summary>Закреплён ли файл (строки Projects): булавка подсвечена акцентом.</summary>
             public bool IsPinned { get; set; }
 
+            /// <summary>Чип-группа запущенных инстансов («NukeX ×3»): клик раскрывает.</summary>
+            public bool IsGroupHeader { get; set; }
+
+            /// <summary>Чип «свернуть группу» при раскрытом состоянии.</summary>
+            public bool IsCollapseChip { get; set; }
+
             /// <summary>Цветная точка проекта (по корню) — детерминированный hue из UiHelper.RootBrush.</summary>
             public Brush? ProjectDot { get; set; }
 
@@ -115,6 +121,25 @@ namespace FLOMASTER
             _vm.OcioConfigs.CollectionChanged += (_, _) => RebuildOcioChips();
             _vm.ProjectRoots.CollectionChanged += (_, _) => { RebuildRootChips(); RebuildProjectFiles(); };
             _vm.PinnedProjectFiles.CollectionChanged += (_, _) => RebuildProjectFiles();
+
+            // панель запущенных: процессы закрываются асинхронно — раз в 5с тихий рефреш
+            var runningTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+            runningTimer.Tick += (_, _) => RefreshRunningTiles();
+            runningTimer.Start();
+
+            // история поиска: фокус в пустой поиск — дропдаун недавних запросов
+            SearchBox.GotKeyboardFocus += (_, _) =>
+            {
+                if (SearchBox.Text.Length > 0 || !_vm.SearchHistoryList.Any()) return;
+                var menu = new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, PlacementTarget = SearchBox };
+                foreach (var item in _vm.SearchHistoryList.ToList())
+                {
+                    var mi = new MenuItem { Header = item };
+                    mi.Click += (_, _) => { SearchBox.Text = item; SearchBox.CaretIndex = item.Length; };
+                    menu.Items.Add(mi);
+                }
+                if (menu.Items.Count > 0) menu.IsOpen = true;
+            };
             _vm.Profiles.CollectionChanged += (_, _) => RebuildProfileTiles();
             _vm.RecentFiles.CollectionChanged += (_, _) => RebuildRecentTiles();
 
@@ -680,11 +705,14 @@ namespace FLOMASTER
 
         // ---- RUNNING: запущенные инстансы DCC ----
 
+        private bool _runningExpanded; // группа инстансов раскрыта в отдельные чипы
+
         private void RefreshRunningTiles()
         {
             DisposeTrackedProcesses();
             RunningTiles.Clear();
 
+            var tracked = new List<(Process Proc, Preset Preset, string Title)>();
             foreach (var proc in Process.GetProcesses())
             {
                 var preset = MatchPreset(proc);
@@ -693,16 +721,48 @@ namespace FLOMASTER
                 _trackedProcesses.Add(proc);
                 string title = "";
                 try { title = proc.MainWindowTitle ?? ""; } catch { }
+                tracked.Add((proc, preset, title));
+            }
+
+            // группировка одинаковых инстансов: «NukeX ×7» вместо семи неразличимых пилюль
+            foreach (var group in tracked.GroupBy(x => x.Preset.Exe + "\x1" + x.Preset.Name))
+            {
+                if (group.Count() > 1 && !_runningExpanded)
+                {
+                    var first = group.First();
+                    RunningTiles.Add(new OverlayTile
+                    {
+                        Title = UiHelper.RunningGroupLabel(first.Preset.Name, group.Count()),
+                        Subtitle = "click to show instances",
+                        Icon = ExtractIcon(first.Preset.Exe),
+                        IsGroupHeader = true,
+                        Payload = group.Select(x => x.Proc).ToList()
+                    });
+                    continue;
+                }
+
+                foreach (var x in group)
+                {
+                    RunningTiles.Add(new OverlayTile
+                    {
+                        Title = x.Preset.Name,
+                        Subtitle = string.IsNullOrEmpty(x.Title)
+                            ? $"{x.Preset.Name} — pid {x.Proc.Id}"
+                            : $"{x.Title} — pid {x.Proc.Id}",
+                        Icon = ExtractIcon(x.Preset.Exe),
+                        Payload = x.Proc
+                    });
+                }
+            }
+
+            if (_runningExpanded && tracked.Count > 0)
                 RunningTiles.Add(new OverlayTile
                 {
-                    Title = preset.Name,
-                    Subtitle = string.IsNullOrEmpty(title)
-                        ? $"{preset.Name} — pid {proc.Id}"
-                        : $"{title} — pid {proc.Id}",
-                    Icon = ExtractIcon(preset.Exe),
-                    Payload = proc
+                    Title = "‹ collapse",
+                    IsCollapseChip = true,
+                    Subtitle = "back to grouped view"
                 });
-            }
+
             RunningList.Visibility = RunningTiles.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -777,7 +837,30 @@ namespace FLOMASTER
 
         private void RunningChip_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is FrameworkElement { DataContext: OverlayTile tile }) FocusRunning(tile);
+            if (sender is not FrameworkElement { DataContext: OverlayTile tile }) return;
+            if (tile.IsCollapseChip) { _runningExpanded = false; RefreshRunningTiles(); return; }
+            if (tile.IsGroupHeader) { _runningExpanded = true; RefreshRunningTiles(); return; }
+            FocusRunning(tile);
+        }
+
+        /// <summary>Мягкое закрытие инстанса (CloseMainWindow): приложение получает шанс сохраниться.</summary>
+        private void RunningClose_Menu(object sender, RoutedEventArgs e)
+        {
+            if (sender is not FrameworkElement { Tag: OverlayTile tile }) return;
+            if (tile.IsGroupHeader && tile.Payload is List<Process> procs)
+            {
+                var alive = procs.Where(p => !p.HasExited).ToList();
+                if (alive.Count == 0) { RefreshRunningTiles(); return; }
+                if (MessageBox.Show($"Close {alive.Count} instances of {tile.Title.Split('×')[0].Trim()}?",
+                        "FLOMASTER", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                foreach (var p in alive) try { p.CloseMainWindow(); } catch { }
+            }
+            else if (tile.Payload is Process single)
+            {
+                if (single.HasExited) { RefreshRunningTiles(); return; }
+                try { single.CloseMainWindow(); } catch { }
+            }
+            // процессы закрываются асинхронно — панель обновится по таймеру/следующему рефрешу
         }
 
         private void RunningFocus_Menu(object sender, RoutedEventArgs e)
@@ -897,6 +980,7 @@ namespace FLOMASTER
             if (e.Key != Key.Enter) return;
 
             var q = SearchBox.Text.Trim().ToLowerInvariant();
+            _vm.PushSearchHistory(SearchBox.Text); // Enter — зафиксировать запрос в истории
 
             // первый видимый кандидат: приложение -> профиль -> файл проекта -> recent
             foreach (var collection in new[] { AppTiles, ProfileTiles, ProjectFileTiles, RecentTiles })
