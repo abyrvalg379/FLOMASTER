@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:FLOMASTER.Converters"
         xmlns:controls="clr-namespace:FLOMASTER.Controls"
-        Title="FLOMASTER v2.6.4" Height="560" Width="440" MinHeight="560" MaxHeight="940"
+        Title="FLOMASTER v2.7" Height="560" Width="440" MinHeight="560" MaxHeight="940"
         WindowStartupLocation="CenterScreen" ResizeMode="CanMinimize"
         WindowStyle="None"
         AllowsTransparency="True"
