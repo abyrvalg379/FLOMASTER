@@ -4,7 +4,7 @@
 
 [![Release](https://img.shields.io/github/v/release/abyrvalg379/FLOMASTER)](https://github.com/abyrvalg379/FLOMASTER/releases/latest)
 [![Windows](https://img.shields.io/badge/Windows-10%2F11-0078D6?logo=windows11&logoColor=white)](https://github.com/abyrvalg379/FLOMASTER#quick-start)
-[![smoke](https://img.shields.io/badge/smoke-21%2F21%20passing-brightgreen)](test/smoke_flomaster.py)
+[![smoke](https://img.shields.io/badge/smoke-22%2F22%20passing-brightgreen)](test/smoke_flomaster.py)
 
 **OCIO Launcher** — a unified launch point for DCC applications with custom ACES 1.2 color space support.
 
@@ -250,3 +250,10 @@ OCIO config — Academy of Motion Picture Arts and Sciences license. See ocio/LI
 | [Switch_UDIM](https://github.com/abyrvalg379/Switch_UDIM) | Single ↔ UDIM texture switcher |
 | [FILTER](https://github.com/abyrvalg379/FILTER) | Toggle visibility/selection by type, name, collection + bulk modifier management (apply, remove, diff) |
 | [KARUSELKA](https://github.com/abyrvalg379/karuselka) | Fast camera turntable rig: orbit or object spin |
+
+## Credits
+
+Built-in OCIO configs (**ACES 1.3**, **ACES 2.0 Studio**) are distributed with FLOMASTER from
+[AcademySoftwareFoundation/OpenColorIO-Config-ACES](https://github.com/AcademySoftwareFoundation/OpenColorIO-Config-ACES) —
+BSD 3-Clause License, © Contributors to the OpenColorIO Project. The configs ship unmodified alongside the default
+`config.ocio`; the default stays ACES 1.2-based as before.

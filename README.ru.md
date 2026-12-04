@@ -4,7 +4,7 @@
 
 [![Release](https://img.shields.io/github/v/release/abyrvalg379/FLOMASTER)](https://github.com/abyrvalg379/FLOMASTER/releases/latest)
 [![Windows](https://img.shields.io/badge/Windows-10%2F11-0078D6?logo=windows11&logoColor=white)](https://github.com/abyrvalg379/FLOMASTER/blob/main/README.ru.md#быстрый-старт)
-[![smoke](https://img.shields.io/badge/smoke-21%2F21%20passing-brightgreen)](test/smoke_flomaster.py)
+[![smoke](https://img.shields.io/badge/smoke-22%2F22%20passing-brightgreen)](test/smoke_flomaster.py)
 
 **OCIO-лаунчер** — единая точка запуска DCC-приложений с поддержкой кастомного цветового пространства ACES 1.2.
 
@@ -250,3 +250,10 @@ OCIO-конфиг — лицензия Academy of Motion Picture Arts and Scienc
 | [LAMPOCHKA](https://github.com/abyrvalg379/LAMPOCHKA) | Менеджер света в сцене |
 | [Switch_UDIM](https://github.com/abyrvalg379/Switch_UDIM) | Переключатель текстур Single ↔ UDIM |
 | [FILTER](https://github.com/abyrvalg379/FILTER) | Видимость/выделение по типу, имени, коллекции + массовое управление модификаторами |
+
+## Использованные конфигурации
+
+Встроенные OCIO-конфиги (**ACES 1.3**, **ACES 2.0 Studio**) поставляются с FLOMASTER из
+[AcademySoftwareFoundation/OpenColorIO-Config-ACES](https://github.com/AcademySoftwareFoundation/OpenColorIO-Config-ACES) —
+лицензия BSD 3-Clause, © Contributors to the OpenColorIO Project. Конфиги распространяются без изменений рядом
+с дефолтным `config.ocio`; дефолт по-прежнему на базе ACES 1.2.

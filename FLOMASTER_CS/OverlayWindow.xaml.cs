@@ -587,7 +587,9 @@ namespace FLOMASTER
                 OcioChips.Add(new OverlayChip
                 {
                     Name = o.Name,
-                    Path = o.IsNoOcio ? "Application default color management" : (o.Path ?? ""),
+                    Path = o.IsNoOcio ? "Application default color management"
+                         : o.BuiltIn ? "Built-in — ships with FLOMASTER"
+                         : (o.Path ?? ""),
                     IsSelected = _vm.SelectedOcio?.Name == o.Name
                 });
         }

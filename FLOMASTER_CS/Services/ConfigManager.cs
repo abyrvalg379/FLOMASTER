@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using FLOMASTER.Models;
@@ -176,6 +177,43 @@ namespace FLOMASTER.Services
 
             Logger.Log("Config", "No OCIO config found in search paths", "warn");
             return null;
+        }
+
+        /// <summary>
+        /// Встроенные конфиги установки (ocio\configs\*.ocio рядом с exe) — «как в Nuke»:
+        /// готовые пресеты в комплекте (ACES 1.3, ACES 2.0 Studio от Academy, BSD-3-Clause).
+        /// Рантайм-мердж в COLOR CONFIG из RefreshOcioConfigs: не персистятся, не едут в синк.
+        /// </summary>
+        public static List<OcioConfig> FindBuiltInConfigs()
+        {
+            var result = new List<OcioConfig>();
+            var searchDirs = new[]
+            {
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ocio", "configs"),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "ocio", "configs"),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "ocio", "configs")
+            };
+            try
+            {
+                foreach (var dir in searchDirs)
+                {
+                    var full = Path.GetFullPath(dir);
+                    if (!Directory.Exists(full)) continue;
+                    foreach (var file in Directory.GetFiles(full, "*.ocio"))
+                        result.Add(new OcioConfig
+                        {
+                            Name = Path.GetFileNameWithoutExtension(file),
+                            Path = file,
+                            BuiltIn = true
+                        });
+                    break; // первый найденный каталог configs — как в FindOcioConfig
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Log("Config", $"Built-in OCIO scan failed: {ex.Message}", "warn");
+            }
+            return result;
         }
 
         /// <summary>

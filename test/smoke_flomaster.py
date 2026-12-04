@@ -13,7 +13,7 @@ FLOMASTER smoke test (gate-скрипт, по образцу STUKACH smoke).
   06 Тем ровно 7, ThemeOrder == ключи Themes
   07 Канонический ocio/config.ocio: роли scene_linear=acescg, data/reference/default_byte=raw
   08 Канонический конфиг: строчные алиасы raw/acescg существуют как colorspace
-  09 ocio-бандл: luts не пуст, файлов 94
+  09 ocio-бандл: luts не пуст, файлов 96
   10-12 Синхронизация конфига: out/vX.Y, Program Files, FLOMASTER_CS/ocio == канон
       (FLOMASTER_CS/ocio не в git — исторически протухает, отсюда отдельный чек)
   13 Версии exe: publish == out == Program Files == csproj
@@ -50,7 +50,7 @@ PUBLISH = ROOT / "publish"
 OUT = ROOT / "out"
 PF = Path(r"C:\Program Files\FLOMASTER")
 APPDATA_DIR = Path(os.environ["APPDATA"]) / "FLOMASTER"
-OCIO_FILES_EXPECTED = 94
+OCIO_FILES_EXPECTED = 96
 ZIP_SIZE_MIN, ZIP_SIZE_MAX = 100 * 2**20, 250 * 2**20
 
 results = []
@@ -244,6 +244,27 @@ else:
            f"нет: {sorted((need_aliases | keep_long) - alias_names)}")
 
 ocio_dir = WORK / "ocio"
+# 08b Встроенные OCIO конфиги (ocio/configs/*.ocio, «как в Nuke»): есть, валидны, роли объявлены
+configs_dir = ocio_dir / "configs"
+builtin_files = sorted(configs_dir.glob("*.ocio")) if configs_dir.is_dir() else []
+if len(builtin_files) < 2:
+    record("08b Встроенные OCIO конфиги", "FAIL",
+           f"найдено {len(builtin_files)} в ocio/configs (ожидалось >= 2: ACES 1.3, ACES 2.0 Studio)")
+else:
+    bad = []
+    for bf in builtin_files:
+        try:
+            text = bf.read_text(encoding="utf-8", errors="replace")
+            if "roles:" not in text or "colorspace:" not in text:
+                bad.append(bf.name + " (нет roles/colorspaces)")
+        except Exception as e:
+            bad.append(bf.name + f" ({e})")
+    if bad:
+        record("08b Встроенные OCIO конфиги", "FAIL", "; ".join(bad))
+    else:
+        record("08b Встроенные OCIO конфиги", "PASS",
+               f"{len(builtin_files)} шт: " + ", ".join(b.stem for b in builtin_files))
+
 lut_files = list((ocio_dir / "luts").glob("*")) if (ocio_dir / "luts").is_dir() else []
 total_ocio = sum(1 for p in ocio_dir.rglob("*") if p.is_file())
 if lut_files and total_ocio == OCIO_FILES_EXPECTED:

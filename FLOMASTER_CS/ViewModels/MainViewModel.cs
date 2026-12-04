@@ -900,7 +900,7 @@ namespace FLOMASTER.ViewModels
 
         private void RemoveOcioConfig()
         {
-            if (SelectedOcio == null || SelectedOcio.IsNoOcio || OcioConfigs.Count <= 1) return;
+            if (SelectedOcio == null || SelectedOcio.IsNoOcio || SelectedOcio.BuiltIn || OcioConfigs.Count <= 1) return;
             var result = MessageBox.Show($"Remove \"{SelectedOcio.Name}\"?", "FLOMASTER", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (result != MessageBoxResult.Yes) return;
             if (_ocio.RemoveOcioConfig(_config, SelectedOcio))
@@ -1207,12 +1207,24 @@ namespace FLOMASTER.ViewModels
             OcioConfigs.Clear();
             OcioConfigs.Add(CreateNoOcioConfig());
             foreach (var o in _config.OcioConfigs) OcioConfigs.Add(o);
+            // встроенные конфиги установки («как в Nuke»): рантайм-мердж — не персистятся,
+            // не едут в синк, не удаляются; дубликат по пути (юзер уже добавил файл руками) не создаём
+            foreach (var b in Services.ConfigManager.FindBuiltInConfigs())
+                if (!OcioConfigs.Any(o => SamePath(o.Path, b.Path))) OcioConfigs.Add(b);
             // дефолт из конфига; записи нет — первый РЕАЛЬНЫЙ конфиг; конфигов нет вовсе — NO OCIO
             SelectedOcio = OcioConfigs.FirstOrDefault(o => o.Name == _config.DefaultOcio)
                            ?? _config.OcioConfigs.FirstOrDefault()
                            ?? OcioConfigs[0];
             var hint = OcioMissingHint();
             if (hint != "") StatusText = hint; // видно сразу при старте, не только после запуска
+        }
+
+        /// <summary>Тот же файл? Полные пути, без учёта регистра (Windows).</summary>
+        private static bool SamePath(string? a, string b)
+        {
+            if (string.IsNullOrEmpty(a)) return false;
+            try { return string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase); }
+            catch { return string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
         }
 
         private void UpdateOcioRoles()
