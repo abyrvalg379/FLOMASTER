@@ -196,7 +196,29 @@
                 </Setter.Value>
             </Setter>
         </Style>
-    </Window.Resources>
+            <!-- крестик закрытия: без шаблона WPF даёт дефолтный бело-голубой хром (грабля пина) -->
+        <Style x:Key="XCloseBtn" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource DimBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+</Window.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="40"/>
@@ -210,8 +232,7 @@
             </StackPanel>
             <Button Content="&#xE8BB;" FontFamily="Segoe MDL2 Assets" Width="36" Height="36"
                     HorizontalAlignment="Right" VerticalAlignment="Center" Click="Close_Click"
-                    Background="Transparent" Foreground="{DynamicResource DimBrush}" BorderThickness="0"
-                    Cursor="Hand" ToolTip="Close (Esc)"
+                    Style="{StaticResource XCloseBtn}" ToolTip="Close (Esc)"
                     WindowChrome.IsHitTestVisibleInChrome="True"/>
         </Grid>
         <Grid Grid.Row="1" Margin="16,12,16,12">
