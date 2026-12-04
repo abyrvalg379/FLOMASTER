@@ -10,9 +10,10 @@ namespace FLOMASTER.Services
     {
         /// <summary>
         /// Запускает exe с аргументами и OCIO (вариант конфига собирается при переопределениях ролей).
+        /// env — «KEY=VALUE» построчно, мержится поверх системного окружения (пусто = не трогать).
         /// Возвращает null при успехе, иначе сообщение об ошибке ("App not found" — особый случай).
         /// </summary>
-        string? Launch(string exePath, string presetName, OcioConfig ocio, Dictionary<string, string> roleOverrides, string args);
+        string? Launch(string exePath, string presetName, OcioConfig ocio, Dictionary<string, string> roleOverrides, string args, string env = "");
     }
 
     public class LaunchService : ILaunchService
@@ -24,7 +25,7 @@ namespace FLOMASTER.Services
             _ocio = ocio;
         }
 
-        public string? Launch(string exePath, string presetName, OcioConfig ocio, Dictionary<string, string> roleOverrides, string args)
+        public string? Launch(string exePath, string presetName, OcioConfig ocio, Dictionary<string, string> roleOverrides, string args, string env = "")
         {
             if (!File.Exists(exePath)) return "App not found";
             try
@@ -41,6 +42,10 @@ namespace FLOMASTER.Services
                     variantPath = _ocio.BuildVariant(ocio.Path, roleOverrides, presetName);
                 _ocio.ApplyOcio(psi, ocio, exePath, variantPath);
 
+                // env профиля поверх системного окружения (UseShellExecute=false делает словарь писабельным)
+                foreach (var (key, value) in ParseEnv(env))
+                    psi.EnvironmentVariables[key] = value;
+
                 Process.Start(psi);
                 return null;
             }
@@ -48,6 +53,22 @@ namespace FLOMASTER.Services
             {
                 return ex.Message;
             }
+        }
+
+        /// <summary>Разбор «KEY=VALUE» построчно: пустые и битые (без '=') строки пропускаются,
+        /// пробелы по краям срезаются, значение может содержать '='.</summary>
+        public static List<(string Key, string Value)> ParseEnv(string envText)
+        {
+            var result = new List<(string Key, string Value)>();
+            foreach (var raw in (envText ?? "").Split('\n', '\r'))
+            {
+                var line = raw.Trim();
+                if (line.Length == 0) continue;
+                var eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                result.Add((line[..eq].Trim(), line[(eq + 1)..].Trim()));
+            }
+            return result;
         }
     }
 }

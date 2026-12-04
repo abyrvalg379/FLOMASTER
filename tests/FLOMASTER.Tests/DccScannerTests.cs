@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using FLOMASTER.Models;
 using FLOMASTER.Services;
 using Xunit;
@@ -113,6 +115,115 @@ namespace FLOMASTER.Tests
         {
             var json = @"{""DisplayName"": ""Some Game"", ""InstallLocation"": ""E:\\Game"", ""LaunchExecutable"": ""Game.exe""}";
             Assert.Null(DccScanner.FromEpicManifest(json));
+        }
+
+        // ---- DeriveVersionedName: версия в имени пресета, когда её там нет ----
+
+        [Fact]
+        public void DeriveVersionedName_TakesVersionFromInstallFolder()
+        {
+            // exe не существует — FileVersionInfo пуст, срабатывает fallback на папку установки
+            var root = Path.Combine(Path.GetTempPath(), "flomaster-tests-" + Guid.NewGuid().ToString("N"));
+            var dir = Path.Combine(root, "Blender 5.2");
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var exe = Path.Combine(dir, "blender.exe");
+                // папка начинается с имени семейства — возвращается как есть
+                Assert.Equal("Blender 5.2", DccScanner.DeriveVersionedName("Blender", exe));
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        [Fact]
+        public void DeriveVersionedName_PrefixesFamily_WhenFolderNameIsBareVersion()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "flomaster-tests-" + Guid.NewGuid().ToString("N"));
+            var dir = Path.Combine(root, "5.3");
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var exe = Path.Combine(dir, "blender.exe");
+                Assert.Equal("Blender 5.3", DccScanner.DeriveVersionedName("Blender", exe));
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        [Fact]
+        public void DeriveVersionedName_ReturnsNull_WhenNoVersionSources()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "flomaster-tests-" + Guid.NewGuid().ToString("N"));
+            var dir = Path.Combine(root, "MyBuild");
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var exe = Path.Combine(dir, "blender.exe");
+                Assert.Null(DccScanner.DeriveVersionedName("Blender", exe));
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        [Fact]
+        public void DeriveVersionedName_ReturnsNull_ForEmptyName()
+        {
+            Assert.Null(DccScanner.DeriveVersionedName("", @"C:\Tools\blender.exe"));
+            Assert.Null(DccScanner.DeriveVersionedName(null, @"C:\Tools\blender.exe"));
+        }
+
+        [Fact]
+        public void DeriveVersionedName_IgnoresArchSuffixFolder()
+        {
+            // «Win64» содержит цифры, но не версию — регрессия «Unreal Engine Win64»
+            var root = Path.Combine(Path.GetTempPath(), "flomaster-tests-" + Guid.NewGuid().ToString("N"));
+            var dir = Path.Combine(root, "Win64");
+            Directory.CreateDirectory(dir);
+            try
+            {
+                Assert.Null(DccScanner.DeriveVersionedName("Unreal Engine", Path.Combine(dir, "UnrealEditor.exe")));
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        [Fact]
+        public void DeriveVersionedName_TakesTokenFromVersionedFolderName()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "flomaster-tests-" + Guid.NewGuid().ToString("N"));
+            var dir = Path.Combine(root, "UE_5.7");
+            Directory.CreateDirectory(dir);
+            try
+            {
+                Assert.Equal("Unreal Engine 5.7", DccScanner.DeriveVersionedName("Unreal Engine", Path.Combine(dir, "UnrealEditor.exe")));
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        [Theory]
+        [InlineData("Blender", false)]
+        [InlineData("Unreal Engine", false)]
+        [InlineData("Adobe Substance 3D Painter", false)]   // «3D» — не версия
+        [InlineData("Blender 5.2", true)]
+        [InlineData("Maya 2025", true)]                     // год
+        [InlineData("Nuke 17.1v2", true)]
+        [InlineData("Houdini 21.0.792", true)]
+        [InlineData("K-Cycles_2026_5.20", true)]
+        [InlineData(null, false)]
+        public void NameHasVersion_DetectsVersionTokens(string name, bool expected)
+        {
+            Assert.Equal(expected, DccScanner.NameHasVersion(name));
+        }
+
+        [Fact]
+        public void GetAppVersionLabel_TakesTokenFromPath()
+        {
+            // exe не существует: FileVersion пуст, Epic-ветка не матчится — путь «UE_5.7» даёт 5.7
+            Assert.Equal("5.7", DccScanner.GetAppVersionLabel(@"D:\UE\UE_5.7\Engine\Binaries\Win64\UnrealEditor.exe"));
+        }
+
+        [Fact]
+        public void GetAppVersionLabel_ReturnsNull_WhenNoSources()
+        {
+            Assert.Null(DccScanner.GetAppVersionLabel(@"C:\Program Files\Adobe\Adobe Substance 3D Painter\app.exe"));
+            Assert.Null(DccScanner.GetAppVersionLabel(""));
         }
     }
 }

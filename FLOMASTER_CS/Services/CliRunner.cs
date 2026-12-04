@@ -94,7 +94,7 @@ namespace FLOMASTER.Services
             }
 
             var error = new LaunchService(new OcioService())
-                .Launch(preset.Exe, preset.Name, ocio, preset.RoleOverrides, args);
+                .Launch(preset.Exe, preset.Name, ocio, preset.RoleOverrides, args, profile.Env);
             if (error != null)
             {
                 Console.Error.WriteLine("Launch failed: " + error);

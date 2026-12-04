@@ -114,6 +114,10 @@ namespace FLOMASTER.Models
         public string PresetName { get; set; } = "";
         public string OcioName { get; set; } = "";
         public string Args { get; set; } = "";
+
+        // Переменные окружения профиля: «KEY=VALUE», строка на переменную. Мержится поверх
+        // системного env при запуске профиля; пусто = ничего не трогать. Едет в синк вместе с профилем.
+        public string Env { get; set; } = "";
     }
 
     public class ThemeColors

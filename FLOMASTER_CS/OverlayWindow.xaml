@@ -499,12 +499,14 @@
                     <ItemsControl x:Name="AppsList" ItemsSource="{Binding AppTiles}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
-                                <WrapPanel/>
+                                <local:AnimatedWrapPanel/>
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Button Style="{StaticResource TileButtonStyle}" Click="Tile_Click" Tag="{Binding}"
+                                        PreviewMouseLeftButtonDown="AppTile_PreviewMouseLeftButtonDown"
+                                        AllowDrop="True" Drop="AppTile_Drop"
                                         ToolTip="{Binding Hint}"
                                         Visibility="{Binding TileVisibility}">
                                     <Button.ContextMenu>
@@ -596,6 +598,7 @@
                                     PreviewMouseLeftButtonDown="RootChip_PreviewMouseLeftButtonDown">
                                 <Button.ContextMenu>
                                     <ContextMenu>
+                                        <MenuItem Header="Reveal in Explorer" Click="RevealInExplorer_Menu" Tag="{Binding Path}"/>
                                         <MenuItem Header="Remove project folder" Click="RootRemove_Menu" Tag="{Binding Path}"/>
                                     </ContextMenu>
                                 </Button.ContextMenu>
@@ -661,6 +664,7 @@
                                         Visibility="{Binding TileVisibility}">
                                     <Button.ContextMenu>
                                         <ContextMenu>
+                                            <MenuItem Header="Copy CLI command" Click="ProfileCopyCli_Menu" Tag="{Binding Payload}"/>
                                             <MenuItem Header="Delete profile" Click="ProfileDelete_Menu" Tag="{Binding Payload}"/>
                                         </ContextMenu>
                                     </Button.ContextMenu>
@@ -707,6 +711,11 @@
                                         <Button Style="{StaticResource RowButtonStyle}" Click="Tile_Click" Tag="{Binding}"
                                                 ToolTip="{Binding FullPath}"
                                                 Visibility="{Binding TileVisibility}">
+                                            <Button.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="Reveal in Explorer" Click="RevealInExplorer_Menu" Tag="{Binding FullPath}"/>
+                                                </ContextMenu>
+                                            </Button.ContextMenu>
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto"/>

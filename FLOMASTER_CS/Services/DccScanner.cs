@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -45,6 +46,68 @@ namespace FLOMASTER.Services
         {
             var m = Regex.Match(folderName ?? "", @"^Nuke\s*X?\s*(\S.*)$", RegexOptions.IgnoreCase);
             return m.Success ? m.Groups[1].Value.Trim() : (folderName ?? "").Trim();
+        }
+
+        /// <summary>Есть ли в имени версия: точечная («17.1v2», «21.0.792») или год («Maya 2025»).
+        /// «3» из «Substance 3D» версией не считается.</summary>
+        public static bool NameHasVersion(string name)
+        {
+            var n = name ?? "";
+            return Regex.IsMatch(n, @"\d+\.\d+") || Regex.IsMatch(n, @"\b(?:19|20)\d{2}\b");
+        }
+
+        /// <summary>
+        /// Имя пресета без версии («Blender», «Unreal Engine») дополняется версией, иначе
+        /// две установки одного DCC сливаются в плитки-близнецы. Источники: FileVersionInfo exe
+        /// (blender.exe несёт «5.2»), иначе точечная версия из имени папки установки
+        /// («Blender 5.2», «UE_5.7»). Версия принимается только числовой — сырые веточные
+        /// строки Epic («++UE5+Release-5.7-CL-…») и «Win64» игнорируются. null = взять неоткуда.
+        /// </summary>
+        public static string? DeriveVersionedName(string name, string exe)
+        {
+            var family = (name ?? "").Trim();
+            if (family.Length == 0) return null;
+            try
+            {
+                var v = FileVersionInfo.GetVersionInfo(exe ?? "").FileVersion?.Trim().Replace(',', '.');
+                if (!string.IsNullOrEmpty(v) && Regex.IsMatch(v, @"^(\d+)(\.\d+){0,3}$"))
+                    return $"{family} {v}";
+            }
+            catch { /* нет файла или ресурса версии — падаем в имя папки */ }
+            try
+            {
+                var dir = Path.GetFileName(Path.GetDirectoryName(exe ?? "")) ?? "";
+                var m = Regex.Match(dir, @"(\d+(\.\d+)+)");
+                if (m.Success) return $"{family} {m.Groups[1].Value}";
+            }
+            catch { }
+            return null;
+        }
+
+        /// <summary>
+        /// Версия exe для подзаголовка плитки: FileVersionInfo (числовая) → Epic-ветка
+        /// («…Release-5.7-CL-…» → «5.7») → первый точечный токен в пути. null = версий нет.
+        /// </summary>
+        public static string? GetAppVersionLabel(string exe)
+        {
+            try
+            {
+                var v = FileVersionInfo.GetVersionInfo(exe ?? "").FileVersion?.Trim().Replace(',', '.');
+                if (!string.IsNullOrEmpty(v) && Regex.IsMatch(v, @"^(\d+)(\.\d+){0,3}$")) return v;
+            }
+            catch { }
+            var m = Regex.Match(exe ?? "", @"Release-(\d+\.\d+)");
+            if (m.Success) return m.Groups[1].Value;
+            try
+            {
+                foreach (var seg in Path.GetDirectoryName(exe ?? "")?.Split('\\') ?? Array.Empty<string>())
+                {
+                    var sm = Regex.Match(seg, @"(\d+(\.\d+)+)");
+                    if (sm.Success) return sm.Groups[1].Value;
+                }
+            }
+            catch { }
+            return null;
         }
 
         private static readonly Regex JunkExeRegex = new(
@@ -143,6 +206,13 @@ namespace FLOMASTER.Services
                 .GroupBy(f => f.Exe + "\x1" + (f.Args ?? ""), StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.First())
                 .ToList();
+
+            // имена без версии — догоняем из exe/папки. Дедуп держит ПЕРВЫЙ по exe, а реестр
+            // сканируется первым: его DisplayName без версии («Blender») побеждал версионное
+            // имя из папки («Blender 5.2») — плитки-близнецы, Rescan затирал самолечение.
+            foreach (var p in found)
+                if (!NameHasVersion(p.Name))
+                    p.Name = DeriveVersionedName(p.Name, p.Exe) ?? p.Name;
 
             Logger.Log("Scanner", $"Scan complete: {found.Count} applications found", "info");
             return found;
@@ -244,6 +314,9 @@ namespace FLOMASTER.Services
                     if (File.Exists(exe))
                     {
                         var name = Path.GetFileName(dir).Trim();
+                        // папка без версии («Blender», портабель на кастомном пути) — версия из exe
+                        if (!name.Any(char.IsDigit))
+                            name = DeriveVersionedName(name, exe) ?? name;
                         found.Add(new() { Name = name, Exe = exe });
                         Logger.Log("Scanner", $"Found: {name} at {exe}", "info");
                     }

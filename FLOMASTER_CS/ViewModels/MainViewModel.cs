@@ -88,12 +88,20 @@ namespace FLOMASTER.ViewModels
             _config = _store.Load();
             // битое сочетание (ручная правка конфига) — откат к дефолту, чтобы UI и сервис не расходились
             if (Services.HotkeyParser.Parse(_config.Hotkey) == null) _config.Hotkey = Services.HotkeyParser.Default;
+            // пресеты старых сканов без версии в имени («Blender» ×2) — плитки-близнецы;
+            // подтягиваем версию из exe, конфиг переписываем только если что-то изменилось
+            SelfHealPresetNames();
             Logger.Log("ViewModel", "Config loaded", "info");
             UpdateService.CleanupOldInstall();
             StartUpdateCheck();
 
             if (_config.Presets.Count == 0)
                 RescanApps();
+
+            // периодический чек обновлений у висящего в трее инстанса: раз в 6 часов,
+            // выключается той же галкой CheckUpdates, при активном баннере не дёргается
+            _updateTimer.Tick += (_, _) => StartUpdateCheck();
+            _updateTimer.Start();
 
             RefreshPresets();
             RefreshOcioConfigs();
@@ -167,6 +175,13 @@ namespace FLOMASTER.ViewModels
 
         public string StatusText { get => _statusText; set => SetProperty(ref _statusText, value); }
         public string ArgsText { get => _argsText; set => SetProperty(ref _argsText, value); }
+
+        private string _envText = "";
+        private Profile? _lastAppliedProfile;
+
+        /// <summary>ENV применённого профиля, «KEY=VALUE» построчно. Эфемерное, как ArgsText:
+        /// персист при SaveProfile; при запуске берётся только если пресет ещё профильный.</summary>
+        public string EnvText { get => _envText; set => SetProperty(ref _envText, value); }
         public Preset SelectedPreset { get => _selectedPreset; set { if (SetProperty(ref _selectedPreset, value)) { RefreshQuickCommands(); RebuildRoleRows(); } } }
         public OcioConfig SelectedOcio
         {
@@ -338,9 +353,11 @@ namespace FLOMASTER.ViewModels
         /// <summary>Закрыть заметки извне (Esc, открытие другой шторки — взаимное исключение).</summary>
         public void CloseUpdateNotes() => UpdateNotesVisible = false;
 
+        private readonly System.Windows.Threading.DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromHours(6) };
+
         private async void StartUpdateCheck()
         {
-            if (_checkingUpdates || !_config.CheckUpdates) return;
+            if (_checkingUpdates || !_config.CheckUpdates || _updateActive) return;
             _checkingUpdates = true;
             try
             {
@@ -571,7 +588,11 @@ namespace FLOMASTER.ViewModels
 
             // вшитые аргументы пресета (NukeX: --nukex) всегда едут впереди пользовательских
             var args = SelectedPreset.CombineArgs(ArgsText);
-            var error = _launch.Launch(SelectedPreset.Exe, SelectedPreset.Name, SelectedOcio, SelectedPreset.RoleOverrides, args);
+            // env профиля — только пока запускается его же пресет, иначе чужой env утечёт в другой DCC
+            var env = _lastAppliedProfile != null && _lastAppliedProfile.PresetName == SelectedPreset.Name
+                ? EnvText ?? ""
+                : "";
+            var error = _launch.Launch(SelectedPreset.Exe, SelectedPreset.Name, SelectedOcio, SelectedPreset.RoleOverrides, args, env);
             if (error != null)
             {
                 StatusText = error == "App not found" ? error : $"Launch error: {error}";
@@ -722,15 +743,66 @@ namespace FLOMASTER.ViewModels
             }
         }
 
+        // Самолечение имён пресетов: старые сканы могли записать «Blender» без версии
+        // на две разные установки (плитки-близнецы). Версия достаётся из exe/папки —
+        // тот же паттерн, что и самолечение горячего сочетания при загрузке.
+        // Длинные имена («Adobe Substance 3D Painter …») не трогаем — в плитке обрежутся,
+        // версия для них показывается в подзаголовке.
+        private void SelfHealPresetNames()
+        {
+            var changed = false;
+            foreach (var preset in _config.Presets)
+            {
+                var name = preset.Name ?? "";
+                if (name.Length == 0 || Services.DccScanner.NameHasVersion(name)) continue;
+                var healed = Services.DccScanner.DeriveVersionedName(name, preset.Exe);
+                if (string.IsNullOrEmpty(healed) || healed == name || healed.Length > 30) continue;
+                Logger.Log("Config", $"Preset '{name}' renamed to '{healed}' (version from exe)", "info");
+                preset.Name = healed;
+                changed = true;
+            }
+            if (changed) _store.Save(_config);
+        }
+
+        // Ручной порядок плиток (драг в дашборде) переживает rescan: ключ exe+args → старый индекс
+        private static string PresetKey(Preset p) => $"{p.Exe}\x1{p.Args ?? ""}".ToLowerInvariant();
+
         private void RescanApps()
         {
+            var prevIndex = new Dictionary<string, int>();
+            for (var i = 0; i < _config.Presets.Count; i++)
+                if (!prevIndex.ContainsKey(PresetKey(_config.Presets[i])))
+                    prevIndex[PresetKey(_config.Presets[i])] = i;
             _config.Presets.Clear();
             var scanned = DccScanner.Scan(_config.ScanPaths);
-            foreach (var app in scanned) _config.Presets.Add(app);
+            foreach (var app in scanned
+                         .Select((p, i) => (p, i))
+                         .OrderBy(x => prevIndex.TryGetValue(PresetKey(x.p), out var idx) ? idx : int.MaxValue)
+                         .ThenBy(x => x.i)
+                         .Select(x => x.p))
+                _config.Presets.Add(app);
+            SelfHealPresetNames(); // источники без версии (реестр/манифесты) — догнать до Save
             _store.Save(_config);
             RefreshPresets();
             StatusText = $"Found {scanned.Count} applications";
             Logger.Log("Rescan", $"Found {scanned.Count} applications", "info");
+        }
+
+        /// <summary>Ручной порядок плиток приложений (драг в дашборде): персист в конфиг + доводка
+        /// ObservableCollection (подписка окна сама пересоберёт плитки).</summary>
+        public void ReorderPresets(IEnumerable<Preset> order)
+        {
+            var list = order.ToList();
+            if (list.Count != _config.Presets.Count || list.Any(p => !_config.Presets.Contains(p))) return;
+            if (list.SequenceEqual(_config.Presets)) return;
+            _config.Presets = list;
+            _store.Save(_config);
+            for (var i = 0; i < list.Count; i++)
+            {
+                var j = Presets.IndexOf(list[i]);
+                if (j != i) Presets.Move(j, i);
+            }
+            Logger.Log("Config", $"Presets reordered ({list.Count})", "info");
         }
 
         private void RefreshLogEntries()
@@ -811,6 +883,8 @@ namespace FLOMASTER.ViewModels
             try
             {
                 var psi = new ProcessStartInfo { FileName = target.Exe, UseShellExecute = false, Arguments = target.CombineArgs($"\"{filePath}\"") };
+                var cwd = Path.GetDirectoryName(filePath);
+                if (!string.IsNullOrEmpty(cwd)) psi.WorkingDirectory = cwd;
                 _ocio.ApplyOcio(psi, SelectedOcio, target.Exe);
                 Process.Start(psi);
 
@@ -827,6 +901,31 @@ namespace FLOMASTER.ViewModels
             }
         }
 
+        /// <summary>Запуск файла в КОНКРЕТНОМ приложении (драг файла на плитку, мимо роутинга по
+        /// расширению — два Блендера больше не дилемма). Рабочая папка = папка файла.</summary>
+        public void OpenProjectFileWith(Preset target, string filePath)
+        {
+            if (target == null || !File.Exists(target.Exe)) { StatusText = "App not found"; return; }
+            if (!File.Exists(filePath)) { StatusText = "File not found"; return; }
+            try
+            {
+                var psi = new ProcessStartInfo { FileName = target.Exe, UseShellExecute = false, Arguments = target.CombineArgs($"\"{filePath}\"") };
+                var cwd = Path.GetDirectoryName(filePath);
+                if (!string.IsNullOrEmpty(cwd)) psi.WorkingDirectory = cwd;
+                _ocio.ApplyOcio(psi, SelectedOcio, target.Exe);
+                Process.Start(psi);
+                SelectedPreset = target; // видно в интерфейсе, чем открыли
+                Logger.Log(target.Name, target.Exe, SelectedOcio?.Name ?? "", $"open: {filePath}");
+                AddRecentFile(filePath);
+                StatusText = $"Opened: {Path.GetFileName(filePath)} → {target.Name}";
+            }
+            catch (Exception ex)
+            {
+                StatusText = $"Open error: {ex.Message}";
+                Logger.Log("Open", ex.Message, "error");
+            }
+        }
+
         public void OpenRecentFile(string filePath)
         {
             if (!File.Exists(filePath)) { StatusText = "File not found"; RefreshRecentFiles(); return; }
@@ -834,6 +933,8 @@ namespace FLOMASTER.ViewModels
             if (!File.Exists(SelectedPreset.Exe)) { StatusText = "App not found"; return; }
             var ocio = SelectedOcio;
             var psi = new ProcessStartInfo { FileName = SelectedPreset.Exe, Arguments = $"\"{filePath}\"", UseShellExecute = false };
+            var cwd = Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrEmpty(cwd)) psi.WorkingDirectory = cwd;
             _ocio.ApplyOcio(psi, ocio, SelectedPreset.Exe);
             Process.Start(psi);
             Logger.Log(SelectedPreset.Name, SelectedPreset.Exe, ocio?.Name ?? "", $"open: {filePath}");
@@ -1026,6 +1127,8 @@ namespace FLOMASTER.ViewModels
             profile.PresetName = SelectedPreset.Name;
             profile.OcioName = SelectedOcio?.Name ?? "";
             profile.Args = ArgsText?.Trim() ?? "";
+            profile.Env = EnvText?.Trim() ?? "";
+            _lastAppliedProfile = profile;
             if (existing == null) _config.Profiles.Add(profile);
 
             _store.Save(_config);
@@ -1052,6 +1155,8 @@ namespace FLOMASTER.ViewModels
             SelectedPreset = preset;
             if (ocio != null) SelectedOcio = ocio;
             ArgsText = profile.Args ?? "";
+            EnvText = profile.Env ?? "";
+            _lastAppliedProfile = profile;
 
             StatusText = $"Profile applied: {profile.Name}";
             Logger.Log("Profile", $"Applied '{profile.Name}': {preset.Name}, OCIO '{ocio?.Name ?? "(current)"}', args '{profile.Args}'", "info");
@@ -1382,13 +1487,14 @@ namespace FLOMASTER.ViewModels
                     existing.PresetName = p.PresetName;
                     existing.OcioName = p.OcioName;
                     existing.Args = p.Args;
+                    existing.Env = p.Env;
                     overwritten++;
                 }
                 else
                 {
                     _config.Profiles.Add(new Profile
                     {
-                        Name = p.Name, PresetName = p.PresetName, OcioName = p.OcioName, Args = p.Args
+                        Name = p.Name, PresetName = p.PresetName, OcioName = p.OcioName, Args = p.Args, Env = p.Env
                     });
                     added++;
                 }

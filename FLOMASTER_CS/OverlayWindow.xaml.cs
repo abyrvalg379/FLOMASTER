@@ -135,6 +135,7 @@ namespace FLOMASTER
                 }
                 else if (e.PropertyName == nameof(MainViewModel.OcioWarningsText)) Raise(nameof(OcioWarningsText));
                 else if (e.PropertyName == nameof(MainViewModel.NoOcioActive)) Raise(nameof(NoOcioActive));
+                else if (e.PropertyName == nameof(MainViewModel.EnLayoutEnabled)) Raise(nameof(EnLayoutEnabled));
                 else if (e.PropertyName == nameof(MainViewModel.SelectedOcio)) RebuildOcioChips(); // выбор мог смениться вне чипа (профиль, старт)
             };
 
@@ -297,6 +298,14 @@ namespace FLOMASTER
             set => _vm.StartupDashboard = value;
         }
 
+        /// <summary>Авто EN-раскладка для DCC: без прокси галка BEHAVIOUR мёртвая — клики не доходят до VM
+        /// (та же ловушка DataContext-прокси, что с HotkeyOpensDashboard в 2.6.0).</summary>
+        public bool EnLayoutEnabled
+        {
+            get => _vm.EnLayoutEnabled;
+            set => _vm.EnLayoutEnabled = value;
+        }
+
         public ICommand AddPresetCommand => _vm.AddPresetCommand;
         public ICommand AddOcioCommand => _vm.AddOcioCommand;
         public ICommand RemoveOcioCommand => _vm.RemoveOcioCommand;
@@ -443,11 +452,16 @@ namespace FLOMASTER
             AppTiles.Clear();
             foreach (var preset in _vm.Presets)
             {
+                // версия — в подзаголовок, только если её нет в заголовке (иначе дубль)
+                var ver = Services.DccScanner.NameHasVersion(preset.Name)
+                    ? null
+                    : Services.DccScanner.GetAppVersionLabel(preset.Exe);
                 AppTiles.Add(new OverlayTile
                 {
                     Title = preset.Name,
                     // Nuke и NukeX шарят один exe — в подзаголовок вшитый флаг, иначе плитки-близнецы
                     Subtitle = SafeFileName(preset.Exe) +
+                               (ver == null ? "" : $" · {ver}") +
                                (string.IsNullOrWhiteSpace(preset.Args) ? "" : $" · {preset.Args}"),
                     Icon = ExtractIcon(preset.Exe, preset.IconPath),
                     Hint = MainViewModel.GetHintForApp(preset.Name.ToLowerInvariant()),
@@ -875,6 +889,7 @@ namespace FLOMASTER
 
         private void Tile_Click(object sender, RoutedEventArgs e)
         {
+            if (_tileDragMoved) { _tileDragMoved = false; return; } // отпускание после перетаскивания — не запуск
             if (sender is not FrameworkElement { DataContext: OverlayTile tile }) return;
 
             switch (tile.Payload)
@@ -892,6 +907,19 @@ namespace FLOMASTER
                     break;
             }
             Close();
+        }
+
+        /// <summary>Клавиатурный лаунч: цифра 1–9 запускает N-ю видимую плитку приложений.</summary>
+        private void LaunchVisibleTile(int index)
+        {
+            var visible = AppTiles.Where(t => t.TileVisibility == Visibility.Visible).ToList();
+            if (index < 0 || index >= visible.Count) return;
+            if (visible[index].Payload is Preset preset)
+            {
+                _vm.SelectedPreset = preset;
+                _vm.LaunchCommand.Execute(null);
+                Close();
+            }
         }
 
         // ---- Появление шторок: выезд + fade, уход мгновенный. ----
@@ -1203,6 +1231,15 @@ namespace FLOMASTER
             }
             if (_rootDragging && _rootDragChip != null)
                 UpdateRootDrag(e);
+            if (_tileDragTile != null && !_tileDragging && e.LeftButton == MouseButtonState.Pressed)
+            {
+                var pos = e.GetPosition(null);
+                if (Math.Abs(pos.X - _tileDragStart.X) >= SystemParameters.MinimumHorizontalDragDistance
+                    || Math.Abs(pos.Y - _tileDragStart.Y) >= SystemParameters.MinimumVerticalDragDistance)
+                    BeginTileDrag(e);
+            }
+            if (_tileDragging && _tileDragTile != null)
+                UpdateTileDrag(e);
             base.OnPreviewMouseMove(e);
         }
 
@@ -1259,7 +1296,15 @@ namespace FLOMASTER
                 // полный новый порядок одним вызовом: конфиг + VM-коллекция (подписка сама перестроит чипы)
                 _vm.ReorderProjectRoots(RootChips.Select(c => c.Path));
             }
+            if (_tileDragging)
+            {
+                Mouse.Capture(null);
+                EndTileDrag();
+                // порядок плиток = порядок пресетов: конфиг + VM-коллекция (подписка пересоберёт плитки)
+                _vm.ReorderPresets(AppTiles.Select(t => (Preset)t.Payload!).ToList());
+            }
             _rootDragChip = null;
+            _tileDragTile = null;
             base.OnPreviewMouseLeftButtonUp(e);
         }
 
@@ -1344,6 +1389,120 @@ namespace FLOMASTER
                 dc.DrawRectangle(_brush, null, new Rect(Position, Size));
         }
 
+        // ---- Перетаскивание плиток приложений: тот же паттерн, что у чипов корней ----
+
+        private OverlayTile? _tileDragTile;
+        private Point _tileDragStart;
+        private bool _tileDragging;
+        private bool _tileDragMoved;
+        private RootChipGhost? _tileGhost;
+        private int _tileLastInsert = -1;
+
+        /// <summary>Старт потенциального драга плитки. При активном поисковом фильтре драг запрещён:
+        /// виден лишь поднабор — перетаскивание перемешало бы полный порядок.</summary>
+        private void AppTile_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (SearchBox.Text.Trim().Length > 0) return;
+            if (sender is not FrameworkElement { DataContext: OverlayTile tile }) return;
+            _tileDragMoved = false; // прошлый драг мог не встретить Click — не глотаем будущий клик
+            _rootDragChip = null;   // один драг за раз
+            _tileDragTile = tile;
+            _tileDragStart = e.GetPosition(null);
+        }
+
+        private void BeginTileDrag(MouseEventArgs e)
+        {
+            _tileDragging = true;
+            _tileDragMoved = true;
+            _tileLastInsert = -1;
+            Mouse.Capture(this); // Up вне окна тоже дойдёт
+            var tileBtn = TileButton(_tileDragTile!);
+            if (tileBtn != null)
+            {
+                // полупрозрачная копия плитки едет за курсором — «взял карточку»
+                var layer = AdornerLayer.GetAdornerLayer(AppsList);
+                if (layer != null)
+                {
+                    _tileGhost = new RootChipGhost(AppsList, tileBtn);
+                    layer.Add(_tileGhost);
+                }
+                tileBtn.Opacity = 0.3;
+            }
+            UpdateTileDrag(e);
+        }
+
+        private void UpdateTileDrag(MouseEventArgs e)
+        {
+            var pos = e.GetPosition(AppsList);
+            if (_tileGhost != null)
+            {
+                _tileGhost.Position = new Point(pos.X - _tileGhost.Size.Width / 2, pos.Y - _tileGhost.Size.Height / 2);
+                _tileGhost.InvalidateVisual();
+            }
+
+            var over = TileAt(pos);
+            if (over == null || ReferenceEquals(over, _tileDragTile)) return;
+
+            // курсор в левой/правой половине плитки-цели задаёт позицию вставки
+            var target = TileRect(over);
+            var to = TileIndex(over);
+            if (target.HasValue && pos.X > target.Value.X + target.Value.Width / 2) to++;
+            var from = TileIndex(_tileDragTile);
+            if (to > from) to--; // Move-семантика: вставка до смещения
+            if (to == from || to == _tileLastInsert) return; // анти-джиттер
+            _tileLastInsert = to;
+            AppTiles.Move(from, to); // AnimatedWrapPanel плавно разведёт плитки
+        }
+
+        private void EndTileDrag()
+        {
+            _tileDragging = false;
+            _tileLastInsert = -1;
+            if (_tileGhost != null)
+            {
+                var layer = AdornerLayer.GetAdornerLayer(AppsList);
+                layer?.Remove(_tileGhost);
+                _tileGhost = null;
+            }
+            var tileBtn = _tileDragTile != null ? TileButton(_tileDragTile) : null;
+            if (tileBtn != null) tileBtn.Opacity = 1;
+        }
+
+        private int TileIndex(OverlayTile tile)
+        {
+            for (var i = 0; i < AppTiles.Count; i++)
+                if (ReferenceEquals(AppTiles[i], tile)) return i;
+            return -1;
+        }
+
+        /// <summary>Плитка под точкой (координаты AppsList): hit-тест вверх по визуальному дереву до DataContext-плитки.</summary>
+        private OverlayTile? TileAt(Point pos)
+        {
+            if (AppsList.InputHitTest(pos) is not DependencyObject hit) return null;
+            while (hit != null)
+            {
+                if (hit is FrameworkElement { DataContext: OverlayTile tile }) return tile;
+                hit = VisualTreeHelper.GetParent(hit);
+            }
+            return null;
+        }
+
+        /// <summary>Кнопка плитки (контейнер ItemsControl → первый Button шаблона).</summary>
+        private Button? TileButton(OverlayTile tile)
+        {
+            if (AppsList.ItemContainerGenerator.ContainerFromItem(tile) is not DependencyObject container) return null;
+            return FindButton(container);
+        }
+
+        /// <summary>Слот плитки в координатах AppsList (TranslatePoint учитывает прокрутку ScrollViewer).</summary>
+        private Rect? TileRect(OverlayTile tile)
+        {
+            var btn = TileButton(tile);
+            if (btn == null) return null;
+            var origin = btn.TranslatePoint(new Point(0, 0), AppsList);
+            return new Rect(origin, btn.RenderSize);
+        }
+
         // ---- Полный функционал: drop, контекст-меню, лог ----
 
         /// <summary>Drag&drop как в маленьком окне: exe → новый пресет, проект-файл → открыть.</summary>
@@ -1369,6 +1528,34 @@ namespace FLOMASTER
         {
             if (sender is FrameworkElement { Tag: string root })
                 _vm.RemoveProjectRootCommand.Execute(root);
+        }
+
+        /// <summary>Reveal in Explorer: файл — с выделением (/select), папка-корень — просто открыть.</summary>
+        private void RevealInExplorer_Menu(object sender, RoutedEventArgs e)
+        {
+            if (sender is not FrameworkElement { Tag: string path }) return;
+            if (!System.IO.File.Exists(path) && !System.IO.Directory.Exists(path)) return;
+            var args = System.IO.Directory.Exists(path) ? $"\"{path}\"" : $"/select,\"{path}\"";
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", args) { UseShellExecute = true });
+        }
+
+        /// <summary>Copy CLI command: готовая строка для скриптов по синтаксису CliRunner.</summary>
+        private void ProfileCopyCli_Menu(object sender, RoutedEventArgs e)
+        {
+            if (sender is not FrameworkElement { Tag: Profile profile }) return;
+            var exe = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "FLOMASTER.exe");
+            Clipboard.SetText($"\"{exe}\" --launch \"{profile.Name}\"");
+            _vm.StatusText = "CLI command copied";
+        }
+
+        /// <summary>Бросок файла на конкретную плитку: запуск именно этого приложения с файлом
+        /// (мимо роутинга по расширению), рабочая папка = папка файла. Window_Drop остаётся фоллбэком.</summary>
+        private void AppTile_Drop(object sender, DragEventArgs e)
+        {
+            if (e.Data.GetData(DataFormats.FileDrop) is not string[] files || files.Length == 0) return;
+            if (sender is not FrameworkElement { DataContext: OverlayTile tile } || tile.Payload is not Preset preset) return;
+            e.Handled = true;
+            _vm.OpenProjectFileWith(preset, files[0]);
         }
 
         /// <summary>Чип Log: тогглит шторку лога поверх низа колонок.</summary>
@@ -1546,6 +1733,23 @@ namespace FLOMASTER
             }
             if (e.Key == Key.Down) { MoveNavFocus(down: true); e.Handled = true; }
             else if (e.Key == Key.Up) { MoveNavFocus(down: false); e.Handled = true; }
+            else if (e.Key is Key.D1 or Key.D2 or Key.D3 or Key.D4 or Key.D5
+                     or Key.D6 or Key.D7 or Key.D8 or Key.D9
+                     or Key.NumPad1 or Key.NumPad2 or Key.NumPad3 or Key.NumPad4 or Key.NumPad5
+                     or Key.NumPad6 or Key.NumPad7 or Key.NumPad8 or Key.NumPad9)
+            {
+                // клавиатурный лаунч: цифра = N-я видимая плитка приложений; набор текста и дропдауны — гвард
+                if (!SearchBox.IsKeyboardFocusWithin && !BrowserSearch.IsKeyboardFocusWithin
+                    && !BrowserPathBox.IsKeyboardFocusWithin
+                    && !ThemeCombo.IsDropDownOpen && !DefaultOcioCombo.IsDropDownOpen)
+                {
+                    var digit = e.Key >= Key.NumPad1 && e.Key <= Key.NumPad9
+                        ? (int)e.Key - (int)Key.NumPad1
+                        : (int)e.Key - (int)Key.D1;
+                    LaunchVisibleTile(digit);
+                    e.Handled = true;
+                }
+            }
             else if (e.Key == Key.Back && BrowserDrawer.Visibility == Visibility.Visible
                      && !BrowserPathBox.IsKeyboardFocusWithin && !BrowserSearch.IsKeyboardFocusWithin)
             {
