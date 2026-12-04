@@ -694,8 +694,13 @@
                             </ItemsControl>
                         </ScrollViewer>
                     </Border>
-                <TextBlock Grid.Row="3" x:Name="ProjectsEmpty" Text="Add project roots in the launcher's Projects panel."
-                           Foreground="{DynamicResource DimBrush}" FontSize="12" FontStyle="Italic" Margin="0,4,0,0"/>
+                <StackPanel Grid.Row="3" x:Name="ProjectsEmpty" Margin="0,4,0,0">
+                    <TextBlock Text="No project files here." Foreground="{DynamicResource DimBrush}"
+                               FontSize="12" FontStyle="Italic" Margin="0,0,0,10"/>
+                    <Button Content="Add project folder…" Style="{StaticResource RowButtonStyle}" Height="34"
+                            HorizontalContentAlignment="Center" Click="AddProjectFolderCta_Click"
+                            ToolTip="Browse disks and add a project root"/>
+                </StackPanel>
             </Grid>
 
             <!-- ============ КОЛОНКА 3: профили + recent + роли ============ -->
@@ -743,8 +748,13 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <TextBlock x:Name="ProfilesEmpty" Text="No profiles yet — build one in the launcher's Profiles panel."
-                               Foreground="{DynamicResource DimBrush}" FontSize="12" FontStyle="Italic"/>
+                    <StackPanel x:Name="ProfilesEmpty" Margin="0,4,0,0">
+                        <TextBlock Text="No profiles yet." Foreground="{DynamicResource DimBrush}"
+                                   FontSize="12" FontStyle="Italic" Margin="0,0,0,10"/>
+                        <Button Content="Create profile…" Style="{StaticResource RowButtonStyle}" Height="34"
+                                HorizontalContentAlignment="Center" Click="CreateProfileCta_Click"
+                                ToolTip="Name → application → OCIO → the profile appears here and launches in one click"/>
+                    </StackPanel>
 
                     <Grid Margin="0,22,0,14">
                         <StackPanel Orientation="Horizontal">

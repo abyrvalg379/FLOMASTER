@@ -1657,6 +1657,17 @@ namespace FLOMASTER
             dlg.ShowDialog();
         }
 
+        /// <summary>Пустой PROFILES: CTA — мастер создания профиля (имя → приложение → OCIO).</summary>
+        private void CreateProfileCta_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new FLOMASTER.Dialogs.CreateProfileDialog(_vm) { Owner = this };
+            dlg.ShowDialog();
+            // профили применяются в VM сразу; список пересоберётся через Profiles.CollectionChanged
+        }
+
+        /// <summary>Пустой PROJECTS: CTA — та же шторка-браузер, что у «+».</summary>
+        private void AddProjectFolderCta_Click(object sender, RoutedEventArgs e) => AddRootButton_Click(sender, e);
+
         // ---- Клавиатурная навигация: стрелки по видимым плиткам ----
 
         private static T? FindVisualChild<T>(DependencyObject? parent) where T : DependencyObject

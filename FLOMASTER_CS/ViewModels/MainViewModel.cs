@@ -1300,20 +1300,26 @@ namespace FLOMASTER.ViewModels
             if (SelectedPreset == null) { StatusText = "No app selected"; return; }
             var name = UiHelper.ShowInputDialog("New profile", "Profile name:", $"{SelectedPreset.Name} profile");
             if (string.IsNullOrWhiteSpace(name)) return;
+            CreateProfile(name.Trim(), SelectedPreset, SelectedOcio, ArgsText?.Trim() ?? "", EnvText?.Trim() ?? "");
+        }
 
+        /// <summary>Общая логика обеих точек входа («Save current as profile» и CTA-мастер):
+        /// дедуп имени с подтверждением перезаписи, персист, применение. true = профиль сохранён.</summary>
+        public bool CreateProfile(string name, Preset preset, OcioConfig? ocio, string args = "", string env = "")
+        {
             var existing = _config.Profiles.FirstOrDefault(p => p.Name == name);
             if (existing != null)
             {
                 var result = MessageBox.Show($"Profile \"{name}\" already exists. Overwrite?", "FLOMASTER",
                     MessageBoxButton.YesNo, MessageBoxImage.Question);
-                if (result != MessageBoxResult.Yes) return;
+                if (result != MessageBoxResult.Yes) return false;
             }
 
             var profile = existing ?? new Profile { Name = name };
-            profile.PresetName = SelectedPreset.Name;
-            profile.OcioName = SelectedOcio?.Name ?? "";
-            profile.Args = ArgsText?.Trim() ?? "";
-            profile.Env = EnvText?.Trim() ?? "";
+            profile.PresetName = preset.Name;
+            profile.OcioName = ocio?.Name ?? "";
+            profile.Args = args;
+            profile.Env = env;
             _lastAppliedProfile = profile;
             if (existing == null) _config.Profiles.Add(profile);
 
@@ -1321,6 +1327,7 @@ namespace FLOMASTER.ViewModels
             RefreshProfiles();
             StatusText = $"Profile saved: {name}";
             Logger.Log("Profile", $"Saved '{name}': {profile.PresetName}, OCIO '{profile.OcioName}', args '{profile.Args}'", "info");
+            return true;
         }
 
         /// <summary>Применяет профиль: выставляет пресет, OCIO и аргументы. Запуск — штатным Launch.</summary>
