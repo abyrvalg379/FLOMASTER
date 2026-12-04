@@ -107,7 +107,7 @@ namespace FLOMASTER
             DataContext = this;
 
             BuildAppAndProfileTiles();
-            RebuildOcioChips();
+            UpdateConfigChip();
             RebuildRootChips();
             RebuildProjectSortChips();
             RebuildProjectFiles();
@@ -118,7 +118,7 @@ namespace FLOMASTER
 
             // Дашборд — полноценный UI: мутации из дашборда же перерисовывают плитки
             _vm.Presets.CollectionChanged += (_, _) => RebuildAppTiles();
-            _vm.OcioConfigs.CollectionChanged += (_, _) => RebuildOcioChips();
+            _vm.OcioConfigs.CollectionChanged += (_, _) => UpdateConfigChip();
             _vm.ProjectRoots.CollectionChanged += (_, _) => { RebuildRootChips(); RebuildProjectFiles(); };
             _vm.PinnedProjectFiles.CollectionChanged += (_, _) => RebuildProjectFiles();
 
@@ -183,7 +183,7 @@ namespace FLOMASTER
                 else if (e.PropertyName == nameof(MainViewModel.NoOcioActive)) Raise(nameof(NoOcioActive));
                 else if (e.PropertyName == nameof(MainViewModel.EnLayoutEnabled)) Raise(nameof(EnLayoutEnabled));
                 else if (e.PropertyName == nameof(MainViewModel.SearchEnabled)) Raise(nameof(SearchEnabled));
-                else if (e.PropertyName == nameof(MainViewModel.SelectedOcio)) RebuildOcioChips(); // выбор мог смениться вне чипа (профиль, старт)
+                else if (e.PropertyName == nameof(MainViewModel.SelectedOcio)) UpdateConfigChip(); // выбор мог смениться вне чипа (профиль, старт)
             };
 
             PositionOnOwnerScreen();
@@ -218,7 +218,6 @@ namespace FLOMASTER
         public ObservableCollection<OverlayTile> RecentTiles { get; } = new();
         public ObservableCollection<OverlayTile> ProjectFileTiles { get; } = new();
         public ObservableCollection<OverlayTile> RunningTiles { get; } = new();
-        public ObservableCollection<OverlayChip> OcioChips { get; } = new();
         public ObservableCollection<OverlayChip> RootChips { get; } = new();
 
         /// <summary>Найденные процессы DCC: живут до следующего скана, закрываем хэндлы.</summary>
@@ -580,18 +579,32 @@ namespace FLOMASTER
 
         // ---- Чипы конфигов ----
 
-        private void RebuildOcioChips()
+        /// <summary>Чип COLOR CONFIG: имя текущего конфига; клик открывает тёмное меню выбора
+        /// (No OCIO + все конфиги, встроенные помечены). Заменяет нагромождение чипов.</summary>
+        private void UpdateConfigChip()
         {
-            OcioChips.Clear();
-            foreach (var o in _vm.OcioConfigs)
-                OcioChips.Add(new OverlayChip
-                {
-                    Name = o.Name,
-                    Path = o.IsNoOcio ? "Application default color management"
-                         : o.BuiltIn ? "Built-in — ships with FLOMASTER"
-                         : (o.Path ?? ""),
-                    IsSelected = _vm.SelectedOcio?.Name == o.Name
-                });
+            OcioConfigChipName.Text = _vm.CurrentOcioName;
+            var cfg = _vm.SelectedOcio;
+            OcioConfigChip.ToolTip = cfg == null ? null
+                : cfg.IsNoOcio ? "No OCIO — application default color management"
+                : cfg.BuiltIn ? "Built-in — ships with FLOMASTER"
+                : cfg.Path;
+        }
+
+        private void OcioConfigChip_Click(object sender, RoutedEventArgs e)
+        {
+            var menu = new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, PlacementTarget = OcioConfigChip };
+            var noOcio = new MenuItem { Header = Services.ConfigManager.NoOcioName, IsChecked = _vm.SelectedOcio?.IsNoOcio == true };
+            noOcio.Click += (_, _) => _vm.SelectedOcio = OcioConfigs.FirstOrDefault(c => c.IsNoOcio);
+            menu.Items.Add(noOcio);
+            foreach (var cfg in _vm.OcioConfigs.Where(c => !c.IsNoOcio))
+            {
+                var header = cfg.BuiltIn ? $"{cfg.Name}   (built-in)" : cfg.Name;
+                var item = new MenuItem { Header = header, IsChecked = ReferenceEquals(cfg, _vm.SelectedOcio) };
+                item.Click += (_, _) => _vm.SelectedOcio = cfg;
+                menu.Items.Add(item);
+            }
+            menu.IsOpen = true;
         }
 
         // ---- Проекты: корни + файлы ----
@@ -1307,14 +1320,6 @@ namespace FLOMASTER
                 ? (System.Windows.Media.Brush)FindResource("AccentTextBrush")
                 : (System.Windows.Media.Brush)FindResource("TextBrush");
             RebuildBrowserList(loading: false);
-        }
-
-        private void OcioChip_Click(object sender, RoutedEventArgs e)
-        {
-            if (sender is not FrameworkElement { DataContext: OverlayChip chip }) return;
-            var match = _vm.OcioConfigs.FirstOrDefault(o => o.Name == chip.Name);
-            if (match != null) _vm.SelectedOcio = match;
-            RebuildOcioChips();
         }
 
         private void RootChip_Click(object sender, RoutedEventArgs e)

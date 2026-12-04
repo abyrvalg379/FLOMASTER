@@ -464,20 +464,18 @@
                                     Command="{Binding RemoveOcioCommand}" ToolTip="Remove selected config"/>
                         </StackPanel>
                     </Grid>
-                    <ItemsControl ItemsSource="{Binding OcioChips}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel/>
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Content="{Binding Name}" ToolTip="{Binding Path}"
-                                        Style="{StaticResource ChipButtonStyle}"
-                                        Click="OcioChip_Click" Tag="{Binding}"/>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <!-- конфиг = один чип с выпадающим меню (как в Nuke): нагромождения чипов больше нет.
+                         Контент чипа задаётся из кода (DataContext окна — прокси, биндинги на VM мертвы) -->
+                    <Button x:Name="OcioConfigChip" Style="{StaticResource ChipButtonStyle}" Height="34" Padding="16,0"
+                            Click="OcioConfigChip_Click"
+                            ToolTip="Color configuration — click to switch">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Config:" Foreground="{DynamicResource DimBrush}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="OcioConfigChipName" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10"
+                                       Foreground="{DynamicResource DimBrush}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <!-- предупреждения валидатора конфига (пустое = не занимает места) -->
                     <TextBlock FontSize="10" FontFamily="Consolas" TextWrapping="Wrap" Margin="0,2,0,0" TextAlignment="Left">
                         <Run Text="{Binding OcioWarningsText, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}"/>
