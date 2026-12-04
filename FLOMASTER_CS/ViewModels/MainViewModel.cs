@@ -43,7 +43,10 @@ namespace FLOMASTER.ViewModels
         public ObservableCollection<Profile> Profiles { get; } = new();
         public ObservableCollection<string> ProjectRoots { get; } = new();
         public ObservableCollection<string> LogEntries { get; } = new();
-        public ObservableCollection<string> RecentFiles { get; } = new();
+        public ObservableCollection<RecentEntry> RecentFiles { get; } = new();
+
+        /// <summary>Закреплённые файлы проектов (зеркало конфига): мутация → окно пересобирает список.</summary>
+        public ObservableCollection<string> PinnedProjectFiles { get; } = new();
 
         // Commands
         public ICommand LaunchCommand { get; private set; }
@@ -66,6 +69,8 @@ namespace FLOMASTER.ViewModels
         public ICommand ToggleNotesCommand { get; private set; }
         public ICommand OpenFullNotesCommand { get; private set; }
         public ICommand ClearRecentCommand { get; private set; }
+        public ICommand TogglePinProjectFileCommand { get; private set; }
+        public ICommand DeletePresetCommand { get; private set; }
         public ICommand SaveProfileCommand { get; private set; }
         public ICommand ApplyProfileCommand { get; private set; }
         public ICommand DeleteProfileCommand { get; private set; }
@@ -112,6 +117,7 @@ namespace FLOMASTER.ViewModels
             RefreshRecentFiles();
             RefreshProfiles();
             RefreshProjectRoots();
+            SyncPinnedProjectFiles();
 
             // папка-синк: любое изменение экспортируемого состояния — отложенный пуш
             Profiles.CollectionChanged += (_, _) => ScheduleSyncPush();
@@ -158,6 +164,28 @@ namespace FLOMASTER.ViewModels
             ToggleNotesCommand = new RelayCommand(_ => UpdateNotesVisible = !UpdateNotesVisible, _ => HasUpdateNotes);
             OpenFullNotesCommand = new RelayCommand(_ => OpenFullNotes(), _ => UpdateHtmlUrl != null);
             ClearRecentCommand = new RelayCommand(_ => ClearRecentFiles());
+            TogglePinProjectFileCommand = new RelayCommand<string>(file =>
+            {
+                if (file == null) return;
+                var pinned = _config.PinnedProjectFiles.Contains(file);
+                if (pinned) _config.PinnedProjectFiles.Remove(file);
+                else _config.PinnedProjectFiles.Insert(0, file);
+                _store.Save(_config);
+                SyncPinnedProjectFiles();
+                StatusText = pinned ? "Unpinned" : $"Pinned: {Path.GetFileName(file)}";
+            });
+            DeletePresetCommand = new RelayCommand<Preset>(preset =>
+            {
+                if (preset == null) return;
+                if (MessageBox.Show($"Delete preset \"{preset.Name}\"?", "FLOMASTER",
+                        MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                _config.Presets.Remove(preset);
+                _store.Save(_config);
+                if (SelectedPreset == preset) SelectedPreset = Presets.FirstOrDefault();
+                RefreshPresets();
+                StatusText = $"Preset deleted: {preset.Name}";
+                Logger.Log("Config", $"Preset deleted: {preset.Name}", "info");
+            });
             SaveProfileCommand = new RelayCommand(_ => SaveProfile());
             ApplyProfileCommand = new RelayCommand<Profile>(p => ApplyProfile(p));
             DeleteProfileCommand = new RelayCommand<Profile>(p => DeleteProfile(p));
@@ -1100,17 +1128,24 @@ namespace FLOMASTER.ViewModels
 
         private void AddRecentFile(string filePath)
         {
-            if (!_config.RecentFiles.Contains(filePath))
+            var existing = _config.RecentFiles.FirstOrDefault(r => r.Path == filePath);
+            if (existing != null)
             {
-                _config.RecentFiles.Insert(0, filePath);
-                if (_config.RecentFiles.Count > 20) _config.RecentFiles.RemoveAt(_config.RecentFiles.Count - 1);
-                _store.Save(_config);
-                RefreshRecentFiles();
+                existing.LastOpened = DateTime.Now; // обновление времени — порядок списка не меняем
             }
+            else
+            {
+                _config.RecentFiles.Insert(0, new RecentEntry { Path = filePath, LastOpened = DateTime.Now });
+                if (_config.RecentFiles.Count > 20) _config.RecentFiles.RemoveAt(_config.RecentFiles.Count - 1);
+            }
+            _store.Save(_config);
+            RefreshRecentFiles();
         }
 
         private void ClearRecentFiles()
         {
+            if (MessageBox.Show("Clear all recent files?", "FLOMASTER",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             _config.RecentFiles.Clear();
             _store.Save(_config);
             RefreshRecentFiles();
@@ -1856,8 +1891,15 @@ namespace FLOMASTER.ViewModels
         private void RefreshRecentFiles()
         {
             RecentFiles.Clear();
-            foreach (var f in _config.RecentFiles.Where(f => File.Exists(f)).Distinct().Take(20))
-                RecentFiles.Add(f);
+            foreach (var r in _config.RecentFiles.Where(r => File.Exists(r.Path)).Take(20))
+                RecentFiles.Add(r);
+        }
+
+        /// <summary>Зеркало конфигового pin-списка в ObservableCollection (окно слушает CollectionChanged).</summary>
+        private void SyncPinnedProjectFiles()
+        {
+            PinnedProjectFiles.Clear();
+            foreach (var f in _config.PinnedProjectFiles) PinnedProjectFiles.Add(f);
         }
 
         private void RefreshQuickCommands()

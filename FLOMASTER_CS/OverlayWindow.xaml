@@ -513,17 +513,60 @@
                                     <Button.ContextMenu>
                                         <ContextMenu Opened="AppTileMenu_Opened"/>
                                     </Button.ContextMenu>
-                                    <StackPanel Orientation="Horizontal">
-                                        <Image Source="{Binding Icon}" Width="36" Height="36"
-                                               RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
-                                        <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Title}" FontSize="14.5" FontWeight="SemiBold"
-                                                       TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Text="{Binding Subtitle}" FontSize="10"
-                                                       Foreground="{DynamicResource DimBrush}"
-                                                       TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+                                    <Grid>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Image Source="{Binding Icon}" Width="36" Height="36"
+                                                   RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
+                                            <StackPanel Margin="12,0,64,0" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Title}" FontSize="14.5" FontWeight="SemiBold"
+                                                               TextTrimming="CharacterEllipsis"/>
+                                                    <!-- режим вшитых аргументов (NukeX nukex-флаг) — бейдж, не подпись -->
+                                                    <Border CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource AccentBrush}"
+                                                            Padding="5,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Badge}" Value="">
+                                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <TextBlock Text="{Binding Badge}" FontSize="9" FontFamily="Consolas"
+                                                                   Foreground="{DynamicResource AccentBrush}"/>
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding Subtitle}" FontSize="10"
+                                                           Foreground="{DynamicResource DimBrush}"
+                                                           TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+                                            </StackPanel>
                                         </StackPanel>
-                                    </StackPanel>
+                                        <!-- hover-действия: запуск / аргументы / удалить -->
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                    Visibility="Collapsed">
+                                            <StackPanel.Style>
+                                                <Style TargetType="StackPanel">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </StackPanel.Style>
+                                            <Button Style="{StaticResource MiniButtonStyle}" Width="26" Height="22" Margin="0,0,6,0"
+                                                    FontFamily="Segoe MDL2 Assets" FontSize="11" Content="&#xE768;"
+                                                    Click="Tile_Click" ToolTip="Launch"/>
+                                            <Button Style="{StaticResource MiniButtonStyle}" Width="26" Height="22" Margin="0,0,6,0"
+                                                    FontFamily="Segoe MDL2 Assets" FontSize="11" Content="&#xE70F;"
+                                                    Click="TileArgs_Click" ToolTip="Edit arguments"/>
+                                            <Button Style="{StaticResource MiniButtonStyle}" Width="26" Height="22"
+                                                    FontFamily="Segoe MDL2 Assets" FontSize="11" Content="&#xE74D;"
+                                                    Click="TileDelete_Click" ToolTip="Delete preset"/>
+                                        </StackPanel>
+                                    </Grid>
                                 </Button>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -615,23 +658,35 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Button Style="{StaticResource RowButtonStyle}" Click="Tile_Click" Tag="{Binding}"
-                                                ToolTip="{Binding FullPath}"
+                                                ToolTip="{Binding Hint}"
                                                 Visibility="{Binding TileVisibility}">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto"/>
                                                     <ColumnDefinition Width="*"/>
                                                     <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="{Binding Badge}" FontSize="10.5"
-                                                           FontFamily="Consolas" FontWeight="Bold"
-                                                           Foreground="{DynamicResource AccentBrush}"
-                                                           VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                                <!-- тип файла: пилюля с расширением (текстовый префикс-дубль убран) -->
+                                                <Border Grid.Column="0" CornerRadius="4" BorderThickness="1"
+                                                        BorderBrush="{DynamicResource AccentBrush}" Padding="5,1"
+                                                        VerticalAlignment="Center" Margin="0,0,12,0">
+                                                    <TextBlock Text="{Binding Badge}" FontSize="9.5" FontFamily="Consolas"
+                                                               Foreground="{DynamicResource DimBrush}"/>
+                                                </Border>
+                                                <!-- имя целиком, без многоточия: перенос при длинном имени -->
                                                 <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="12"
-                                                           FontFamily="Consolas" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Grid.Column="2" Text="{Binding Dir}" FontSize="10.5"
-                                                           Foreground="{DynamicResource DimBrush}"
-                                                           VerticalAlignment="Center" Margin="24,0,0,0"/>
+                                                           FontFamily="Consolas" TextWrapping="Wrap"/>
+                                                <TextBlock Grid.Column="2" Text="&#xE718;" FontFamily="Segoe MDL2 Assets" FontSize="11"
+                                                           Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"
+                                                           Margin="10,0,10,0" Visibility="{Binding IsPinned, Converter={StaticResource BoolToVis}}"
+                                                           ToolTip="Pinned"/>
+                                                <Button Grid.Column="3" Content="&#xE718;" FontFamily="Segoe MDL2 Assets" FontSize="11"
+                                                        Style="{StaticResource MiniButtonStyle}" Width="26" Height="22" Padding="0"
+                                                        Foreground="{DynamicResource DimBrush}" Margin="0,0,4,0"
+                                                        Command="{Binding DataContext.TogglePinProjectFileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding Payload}"
+                                                        ToolTip="Pin to top / unpin"/>
                                             </Grid>
                                         </Button>
                                     </DataTemplate>
@@ -710,7 +765,7 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Button Style="{StaticResource RowButtonStyle}" Click="Tile_Click" Tag="{Binding}"
-                                                ToolTip="{Binding FullPath}"
+                                                ToolTip="{Binding Hint}"
                                                 Visibility="{Binding TileVisibility}">
                                             <Button.ContextMenu>
                                                 <ContextMenu>
@@ -720,16 +775,24 @@
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
                                                     <ColumnDefinition Width="*"/>
                                                     <ColumnDefinition Width="Auto"/>
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="{Binding Badge}" FontSize="10.5"
-                                                           FontFamily="Consolas" FontWeight="Bold"
-                                                           Foreground="{DynamicResource AccentBrush}"
-                                                           VerticalAlignment="Center" Margin="0,0,14,0"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="12"
-                                                           FontFamily="Consolas" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Grid.Column="2" Text="{Binding Dir}" FontSize="10.5"
+                                                <!-- проект: цветная точка по корню (только если файл в известном корне) -->
+                                                <Ellipse Grid.Column="0" Width="8" Height="8" VerticalAlignment="Center"
+                                                         Margin="0,0,10,0" Fill="{Binding ProjectDot}"
+                                                         ToolTip="{Binding Hint}"/>
+                                                <Border Grid.Column="1" CornerRadius="4" BorderThickness="1"
+                                                        BorderBrush="{DynamicResource AccentBrush}" Padding="5,1"
+                                                        VerticalAlignment="Center" Margin="0,0,12,0">
+                                                    <TextBlock Text="{Binding Badge}" FontSize="9.5" FontFamily="Consolas"
+                                                               Foreground="{DynamicResource DimBrush}"/>
+                                                </Border>
+                                                <TextBlock Grid.Column="2" Text="{Binding Title}" FontSize="12"
+                                                           FontFamily="Consolas" TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="3" Text="{Binding TimeLabel}" FontSize="10.5"
                                                            Foreground="{DynamicResource DimBrush}"
                                                            VerticalAlignment="Center" Margin="24,0,0,0"/>
                                             </Grid>
@@ -739,8 +802,13 @@
                             </ItemsControl>
                         </ScrollViewer>
                     </Border>
-                    <TextBlock x:Name="RecentEmpty" Text="Opened files will appear here."
-                               Foreground="{DynamicResource DimBrush}" FontSize="12" FontStyle="Italic"/>
+                    <StackPanel x:Name="RecentEmpty" Margin="0,4,0,0">
+                        <TextBlock Text="Opened files will appear here." Foreground="{DynamicResource DimBrush}"
+                                   FontSize="12" FontStyle="Italic" Margin="0,0,0,10"/>
+                        <Button Content="Open file…" Style="{StaticResource RowButtonStyle}" Height="34"
+                                HorizontalContentAlignment="Center" Click="OpenRecentFileViaDialog_Click"
+                                ToolTip="Open a project file in the selected app"/>
+                    </StackPanel>
 
                     <StackPanel Style="{StaticResource SectionLabelStyle}" Margin="0,22,0,14">
                         <Rectangle Width="26" Height="3" Fill="{DynamicResource AccentBrush}"

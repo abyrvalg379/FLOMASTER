@@ -44,6 +44,18 @@ namespace FLOMASTER
             public string Dir { get; set; } = "";
             public object? Payload { get; set; }
 
+            /// <summary>Полный путь файла — тултип строк Recent/Projects (путь из строки убран).</summary>
+            public string FullPath { get; set; } = "";
+
+            /// <summary>Время открытия для строки Recent («HH:mm» сегодня / «dd.MM.yy» старше).</summary>
+            public string TimeLabel { get; set; } = "";
+
+            /// <summary>Закреплён ли файл (строки Projects): булавка подсвечена акцентом.</summary>
+            public bool IsPinned { get; set; }
+
+            /// <summary>Цветная точка проекта (по корню) — детерминированный hue из UiHelper.RootBrush.</summary>
+            public Brush? ProjectDot { get; set; }
+
             /// <summary>Видимость плитки при поиске (INPC — без пересборки контейнеров, без дрожи).</summary>
             public Visibility TileVisibility
             {
@@ -102,6 +114,7 @@ namespace FLOMASTER
             _vm.Presets.CollectionChanged += (_, _) => RebuildAppTiles();
             _vm.OcioConfigs.CollectionChanged += (_, _) => RebuildOcioChips();
             _vm.ProjectRoots.CollectionChanged += (_, _) => { RebuildRootChips(); RebuildProjectFiles(); };
+            _vm.PinnedProjectFiles.CollectionChanged += (_, _) => RebuildProjectFiles();
             _vm.Profiles.CollectionChanged += (_, _) => RebuildProfileTiles();
             _vm.RecentFiles.CollectionChanged += (_, _) => RebuildRecentTiles();
 
@@ -472,13 +485,15 @@ namespace FLOMASTER
                 var ver = Services.DccScanner.NameHasVersion(preset.Name)
                     ? null
                     : Services.DccScanner.GetAppVersionLabel(preset.Exe);
+                // режим (NukeX: --nukex) — бейдж на плитке, не в подписи
+                var badge = string.IsNullOrWhiteSpace(preset.Args) ? ""
+                    : preset.Args.Trim() == "--nukex" ? "X MODE" : preset.Args.Trim().ToUpperInvariant();
                 AppTiles.Add(new OverlayTile
                 {
                     Title = preset.Name,
-                    // Nuke и NukeX шарят один exe — в подзаголовок вшитый флаг, иначе плитки-близнецы
+                    Badge = badge,
                     Subtitle = SafeFileName(preset.Exe) +
-                               (ver == null ? "" : $" · {ver}") +
-                               (string.IsNullOrWhiteSpace(preset.Args) ? "" : $" · {preset.Args}"),
+                               (ver == null ? "" : $" · {ver}"),
                     Icon = ExtractIcon(preset.Exe, preset.IconPath),
                     Hint = MainViewModel.GetHintForApp(preset.Name.ToLowerInvariant()),
                     Payload = preset
@@ -573,14 +588,17 @@ namespace FLOMASTER
             var root = _vm.SelectedBrowserRoot;
             if (string.IsNullOrEmpty(root)) return;
 
-            foreach (var f in _vm.GetProjectFiles(root))
+            // pinned-first: закреплённые сверху, остальные — в текущей сортировке
+            foreach (var f in UiHelper.PinnedFirst(_vm.GetProjectFiles(root), _vm.PinnedProjectFiles))
             {
+                var pinned = _vm.PinnedProjectFiles.Contains(f);
                 ProjectFileTiles.Add(new OverlayTile
                 {
                     Title = Path.GetFileName(f),
-                    Subtitle = f,
-                    Badge = Path.GetExtension(f).TrimStart('.').ToUpperInvariant(),
-                    Dir = SafeDir(f),
+                    FullPath = f,
+                    Hint = f, // полный путь — в тултипе, из строки убран
+                    Badge = Path.GetExtension(f).TrimStart('.').ToLowerInvariant(),
+                    IsPinned = pinned,
                     Payload = f
                 });
             }
@@ -629,19 +647,25 @@ namespace FLOMASTER
         private void RebuildRecentTiles()
         {
             RecentTiles.Clear();
-            foreach (var file in _vm.RecentFiles)
+            foreach (var entry in _vm.RecentFiles)
             {
+                var file = entry.Path;
+                var root = _vm.ProjectRoots.FirstOrDefault(r =>
+                    file.StartsWith(r, StringComparison.OrdinalIgnoreCase));
                 RecentTiles.Add(new OverlayTile
                 {
                     Title = Path.GetFileName(file),
-                    Subtitle = file,
-                    Badge = Path.GetExtension(file).TrimStart('.').ToUpperInvariant(),
-                    Dir = SafeDir(file),
+                    FullPath = file,
+                    Hint = file, // полный путь — тултип (Dir-подпись убрана)
+                    Badge = Path.GetExtension(file).TrimStart('.').ToLowerInvariant(),
+                    TimeLabel = UiHelper.TimeLabel(entry.LastOpened),
+                    ProjectDot = root == null ? null : UiHelper.RootBrush(root),
                     Payload = file
                 });
             }
             RecentFrame.Visibility = RecentTiles.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             RecentSection.Visibility = RecentTiles.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            RecentEmpty.Visibility = RecentTiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void UpdateSectionVisibility()
@@ -1555,6 +1579,20 @@ namespace FLOMASTER
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", args) { UseShellExecute = true });
         }
 
+        /// <summary>Пустой Recent: CTA «Open file…» — диалог открытия проекта выбранным приложением.</summary>
+        private void OpenRecentFileViaDialog_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Open project file",
+                Filter = "Project files|" + string.Join(";", UiHelper.ProjectFileExtensions.Select(x => "*" + x)) +
+                         "|All files (*.*)|*.*"
+            };
+            if (dlg.ShowDialog(this) != true) return;
+            _vm.OpenProjectFile(dlg.FileName);
+            Close();
+        }
+
         /// <summary>Copy CLI command: готовая строка для скриптов по синтаксису CliRunner.</summary>
         private void ProfileCopyCli_Menu(object sender, RoutedEventArgs e)
         {
@@ -1572,6 +1610,24 @@ namespace FLOMASTER
             if (sender is not FrameworkElement { DataContext: OverlayTile tile } || tile.Payload is not Preset preset) return;
             e.Handled = true;
             _vm.OpenProjectFileWith(preset, files[0]);
+        }
+
+        /// <summary>Hover-кнопка «аргументы»: диалог ввода, результат — в ArgsText (эфемерный, как обычное поле).</summary>
+        private void TileArgs_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not FrameworkElement { DataContext: OverlayTile tile } || tile.Payload is not Preset preset) return;
+            _vm.SelectedPreset = preset;
+            var input = UiHelper.ShowInputDialog("Arguments", $"Arguments for {preset.Name}:", _vm.ArgsText ?? "");
+            if (input == null) return;
+            _vm.ArgsText = input.Trim();
+            e.Handled = true;
+        }
+
+        /// <summary>Hover-кнопка «удалить» — тот же подтверждаемый DeletePresetCommand.</summary>
+        private void TileDelete_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not FrameworkElement { DataContext: OverlayTile tile } || tile.Payload is not Preset preset) return;
+            _vm.DeletePresetCommand.Execute(preset);
         }
 
         /// <summary>Чип Log: тогглит шторку лога поверх низа колонок.</summary>
@@ -1700,6 +1756,27 @@ namespace FLOMASTER
                 _vm.SaveProfileCommand.Execute(null);
             };
             menu.Items.Add(save);
+
+            menu.Items.Add(new System.Windows.Controls.Separator());
+            var args = new System.Windows.Controls.MenuItem { Header = "Arguments…" };
+            args.Click += (_, _) =>
+            {
+                _vm.SelectedPreset = preset;
+                var input = UiHelper.ShowInputDialog("Arguments", $"Arguments for {preset.Name}:", _vm.ArgsText ?? "");
+                if (input != null) _vm.ArgsText = input.Trim();
+            };
+            menu.Items.Add(args);
+            var folder = new System.Windows.Controls.MenuItem { Header = "Open folder" };
+            folder.Click += (_, _) =>
+            {
+                var dir = System.IO.Path.GetDirectoryName(preset.Exe) ?? "";
+                if (System.IO.Directory.Exists(dir))
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
+            };
+            menu.Items.Add(folder);
+            var del = new System.Windows.Controls.MenuItem { Header = "Delete preset" };
+            del.Click += (_, _) => _vm.DeletePresetCommand.Execute(preset);
+            menu.Items.Add(del);
         }
 
         private void CaptionMinimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;

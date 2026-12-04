@@ -640,8 +640,8 @@
                                      Background="Transparent" BorderThickness="0">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding}" Foreground="{DynamicResource TextBrush}" FontSize="11"
-                                                   Cursor="Hand" Padding="2,1"/>
+                                        <TextBlock Text="{Binding Path}" Foreground="{DynamicResource TextBrush}" FontSize="11"
+                                                   Cursor="Hand" Padding="2,1" ToolTip="{Binding LastOpened}"/>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>

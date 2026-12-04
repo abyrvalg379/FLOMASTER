@@ -17,6 +17,54 @@ namespace FLOMASTER.Services
         public static readonly string[] ProjectFileExtensions =
             { ".blend", ".spp", ".ma", ".mb", ".hip", ".hipl", ".hipnc", ".nk" };
 
+        /// <summary>Pinned-first: закреплённые сверху (в порядке pin-списка), остальные — в исходном порядке.</summary>
+        public static List<string> PinnedFirst(IEnumerable<string> files, IEnumerable<string> pins)
+        {
+            var pinList = pins.ToList();
+            var result = new List<string>();
+            foreach (var p in pinList)
+                if (files.Contains(p)) result.Add(p);
+            result.AddRange(files.Where(f => !pinList.Contains(f)));
+            return result;
+        }
+
+        /// <summary>Время для строки Recent: сегодня — HH:mm, старше — dd.MM.yy; времени нет — пусто.</summary>
+        public static string TimeLabel(DateTime t)
+        {
+            if (t == DateTime.MinValue) return "";
+            return t.Date == DateTime.Today ? t.ToString("HH:mm") : t.ToString("dd.MM.yy");
+        }
+
+        /// <summary>Детерминированный цвет по корню проекта (hue из хэша): бейдж проекта в Recent.</summary>
+        public static SolidColorBrush RootBrush(string root)
+        {
+            unchecked
+            {
+                var h = 17;
+                foreach (var c in root ?? "") h = h * 31 + c;
+                return HslBrush(Math.Abs(h) % 360 / 360.0, 0.55, 0.58);
+            }
+        }
+
+        private static SolidColorBrush HslBrush(double h, double s, double l)
+        {
+            double q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+            double p = 2 * l - q;
+            double Chan(double t)
+            {
+                if (t < 0) t += 1;
+                if (t > 1) t -= 1;
+                if (t < 1.0 / 6) return p + (q - p) * 6 * t;
+                if (t < 1.0 / 2) return q;
+                if (t < 2.0 / 3) return p + (q - p) * (2.0 / 3 - t) * 6;
+                return p;
+            }
+            var b = new SolidColorBrush(Color.FromRgb((byte)Math.Round(Chan(h + 1.0 / 3) * 255),
+                (byte)Math.Round(Chan(h) * 255), (byte)Math.Round(Chan(h - 1.0 / 3) * 255)));
+            b.Freeze();
+            return b;
+        }
+
         /// <summary>
         /// Режим записи хоткея — первым делом в PreviewKeyDown окна, ДО Esc-слоёв:
         /// Esc — отмена, валидное сочетание — записать, только модификатор — ждать,

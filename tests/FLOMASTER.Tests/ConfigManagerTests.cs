@@ -69,7 +69,7 @@ namespace FLOMASTER.Tests
                 TopMostEnabled = true,
                 CheckUpdates = false,
                 ProjectRoots = new() { @"E:\0.Project\Work\Pipeline\STL" },
-                RecentFiles = new() { @"E:\somewhere\shot_042.blend" },
+                RecentFiles = new() { new RecentEntry { Path = @"E:\somewhere\shot_042.blend", LastOpened = new DateTime(2026, 12, 1, 12, 0, 0) } },
                 Profiles = new()
                 {
                     new Profile { Name = "Show A", PresetName = "Blender 5.2", OcioName = "ACES 1.2", Args = "--factory-startup" }
@@ -99,7 +99,8 @@ namespace FLOMASTER.Tests
             Assert.Equal("--factory-startup", loaded.Profiles[0].Args);
             Assert.Single(loaded.Presets);
             Assert.Equal("acescg", loaded.Presets[0].RoleOverrides["scene_linear"]);
-            Assert.Equal(@"E:\somewhere\shot_042.blend", loaded.RecentFiles[0]);
+            Assert.Equal(@"E:\somewhere\shot_042.blend", loaded.RecentFiles[0].Path);
+            Assert.Equal(new DateTime(2026, 12, 1, 12, 0, 0), loaded.RecentFiles[0].LastOpened);
         }
 
         [Fact]

@@ -1,7 +1,58 @@
+using System;
 using System.Collections.Generic;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace FLOMASTER.Models
 {
+    /// <summary>Недавно открытый файл: путь + время открытия (для строки Recent с временем).</summary>
+    public class RecentEntry
+    {
+        public string Path { get; set; } = "";
+        public DateTime LastOpened { get; set; } = DateTime.MinValue;
+    }
+
+    /// <summary>
+    /// Миграция RecentFiles: конфиги до 2.7 хранили List&lt;string&gt;, 2.7 хранит List&lt;RecentEntry&gt;.
+    /// Конвертер читает оба формата (строка → запись с MinValue), пишет только новый.
+    /// </summary>
+    public class RecentEntryListConverter : JsonConverter<List<RecentEntry>>
+    {
+        public override List<RecentEntry>? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType != JsonTokenType.StartArray) return new List<RecentEntry>();
+            var result = new List<RecentEntry>();
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.EndArray) break;
+                if (reader.TokenType == JsonTokenType.String)
+                {
+                    result.Add(new RecentEntry { Path = reader.GetString() ?? "" });
+                    continue;
+                }
+                try
+                {
+                    using var doc = JsonDocument.ParseValue(ref reader);
+                    var root = doc.RootElement;
+                    var path = root.TryGetProperty("path", out var p) ? p.GetString() : null;
+                    if (string.IsNullOrEmpty(path)) continue;
+                    var entry = new RecentEntry { Path = path };
+                    if (root.TryGetProperty("lastOpened", out var l) && l.ValueKind == System.Text.Json.JsonValueKind.String &&
+                        DateTime.TryParse(l.GetString(), out var t))
+                        entry.LastOpened = t; // без ToLocalTime: пишем локальное «настенное» время как есть
+                    result.Add(entry);
+                }
+                catch { /* битый элемент — пропустить, не валить весь конфиг */ }
+            }
+            return result;
+        }
+
+        public override void Write(Utf8JsonWriter writer, List<RecentEntry> value, JsonSerializerOptions options)
+        {
+            JsonSerializer.Serialize(writer, value, options);
+        }
+    }
+
     public class Config
     {
         public string Theme { get; set; } = "blender";
@@ -9,7 +60,14 @@ namespace FLOMASTER.Models
         public string DefaultOcio { get; set; } = "ACES 1.2";
         public List<Preset> Presets { get; set; } = new();
         public List<Profile> Profiles { get; set; } = new();
-        public List<string> RecentFiles { get; set; } = new();
+
+        /// <summary>Недавние файлы (2.7+: записи с временем; конфиги до 2.7 — строки, мигрирует конвертер).</summary>
+        [JsonConverter(typeof(RecentEntryListConverter))]
+        public List<RecentEntry> RecentFiles { get; set; } = new();
+
+        /// <summary>Закреплённые файлы проектов — всегда сверху списка PROJECTS.</summary>
+        public List<string> PinnedProjectFiles { get; set; } = new();
+
         public List<string> ScanPaths { get; set; } = new();
         public List<string> ProjectRoots { get; set; } = new();
         public bool AnimationEnabled { get; set; } = true;
