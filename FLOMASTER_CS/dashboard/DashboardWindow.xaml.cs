@@ -98,10 +98,18 @@ namespace FLOMASTER.Dashboard
                                 // (захват ввода у браузерного контрола) — отдаём клик заголовку Win32,
                                 // системный drag делает сам. Состояние кнопки — тоже Win32: WPF видит
                                 // всегда Released, ввод захвачен дочерним Chromium-окном
-                                if ((GetAsyncKeyState(0x01 /*VK_LBUTTON*/) & 0x8000) == 0) break;
+                                if ((GetAsyncKeyState(VkLButton) & 0x8000) == 0) break;
                                 ReleaseCapture();
                                 SendMessage(new System.Windows.Interop.WindowInteropHelper(this).Handle,
                                     WmNclButtonDown, (IntPtr)HtCaption, IntPtr.Zero);
+                                break;
+                            case "resizeStart":
+                                // HTML-грип в углу: нативный уголок WebView2 перекрывает — тянем за
+                                // HTBOTTOMRIGHT тем же механизмом, что и dragStart
+                                if ((GetAsyncKeyState(VkLButton) & 0x8000) == 0) break;
+                                ReleaseCapture();
+                                SendMessage(new System.Windows.Interop.WindowInteropHelper(this).Handle,
+                                    WmNclButtonDown, (IntPtr)HtBottomRight, IntPtr.Zero);
                                 break;
                             case "minimize": WindowState = WindowState.Minimized; break;
                             case "close": Close(); break;
@@ -140,9 +148,11 @@ namespace FLOMASTER.Dashboard
         private static extern bool ReleaseCapture();
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern short GetAsyncKeyState(int vKey);
+        private const int VkLButton = 0x01;
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
         private const int WmNclButtonDown = 0x00A1;
         private const int HtCaption = 2;
+        private const int HtBottomRight = 17;
     }
 }

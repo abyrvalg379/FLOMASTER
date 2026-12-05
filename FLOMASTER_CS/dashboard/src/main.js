@@ -70,7 +70,12 @@ function renderApps() {
         <span class="app-exe">${a.exe}</span>
       </span>`;
     if (q && !a.name.toLowerCase().includes(q)) b.hidden = true; else visible++;
-    b.addEventListener("click", () => act(() => D.launch(a.id, activeConfigName())));
+    b.addEventListener("click", () => {
+      // выбор плитки: оранжевая засечка — последний запущенный app на виду
+      for (const t of box.querySelectorAll(".tile.selected")) t.classList.remove("selected");
+      b.classList.add("selected");
+      act(() => D.launch(a.id, activeConfigName()));
+    });
     box.append(b);
   }
   $("#appsCount").textContent = `${visible}/${data.apps.length}`;
@@ -311,6 +316,11 @@ $(".titlebar").addEventListener("mousedown", (e) => {
 $("#tbMin").addEventListener("click", () => D.windowCmd("minimize"));
 $("#tbClose").addEventListener("click", () => D.windowCmd("close"));
 $("#tbLauncher").addEventListener("click", () => D.windowCmd("switch"));
+// ресайз-грип: нативный уголок WebView2 перекрывает — тянем через host (HTBOTTOMRIGHT)
+$("#resizeGrip").addEventListener("mousedown", (e) => {
+  if (e.button !== 0) return;
+  D.windowCmd("resizeStart");
+});
 $("#appAdd").addEventListener("click", () => act(() => D.rescan()));
 $("#appRescan").addEventListener("click", () => act(() => D.rescan()));
 $("#projAdd").addEventListener("click", () => act(() => D.addProjectRoot()));
