@@ -85,5 +85,58 @@ namespace FLOMASTER.Tests
             Assert.False(UiHelper.ShouldWrapRunningChips(1028, 580, minField: 420)); // поле 440 ≥ 420
             Assert.True(UiHelper.ShouldWrapRunningChips(1028, 620, minField: 420));  // поле 400 < 420
         }
+
+        [Fact]
+        public void ComputeCompactBounds_EdgeDerived()
+        {
+            var wa = new System.Windows.Rect(0, 0, 1920, 1040);
+            // дефолт: полоса 420 у правого края, высота = рабочая область
+            var r = UiHelper.ComputeCompactBounds(wa);
+            Assert.Equal(1500, r.Left);   // 1920 − 420
+            Assert.Equal(0, r.Top);
+            Assert.Equal(420, r.Width);
+            Assert.Equal(1040, r.Height);
+            // отступы: окно отъезжает от края, высота поджимается
+            var m = UiHelper.ComputeCompactBounds(wa, marginVertical: 8, marginRight: 16, width: 500);
+            Assert.Equal(1404, m.Left);   // 1920 − 16 − 500
+            Assert.Equal(8, m.Top);
+            Assert.Equal(500, m.Width);
+            Assert.Equal(1024, m.Height); // 1040 − 2·8
+            // монитор левее primary (отрицательные X); мусорная ширина → дефолт 420
+            var l = UiHelper.ComputeCompactBounds(new System.Windows.Rect(-1920, 0, 1920, 1040), width: 0);
+            Assert.Equal(-420, l.Left);
+            Assert.Equal(420, l.Width);
+        }
+
+        [Fact]
+        public void IsCompactBoundsValid_FitAndOverflow()
+        {
+            var wa = new System.Windows.Rect(0, 0, 2560, 1392);
+            var areas = new[] { wa };
+            Assert.True(UiHelper.IsCompactBoundsValid(new System.Windows.Rect(2140, 0, 420, 1392), areas));
+            // фул-скрин rect (баг: затирал конфиг) — невалиден: шире и выше work area
+            Assert.False(UiHelper.IsCompactBoundsValid(new System.Windows.Rect(2140, 0, 2574, 1454), areas));
+            Assert.False(UiHelper.IsCompactBoundsValid(new System.Windows.Rect(2140, 0, 420, 1500), areas));
+            Assert.False(UiHelper.IsCompactBoundsValid(new System.Windows.Rect(3000, 0, 420, 800), areas)); // за экраном
+            Assert.False(UiHelper.IsCompactBoundsValid(new System.Windows.Rect(2140, 0, 0, 800), areas));   // нулевая ширина
+            // валидность спасает ЛЮБОЙ монитор, на котором rect помещается целиком
+            var two = new[] { wa, new System.Windows.Rect(2560, 0, 2560, 1392) };
+            Assert.True(UiHelper.IsCompactBoundsValid(new System.Windows.Rect(4700, 0, 420, 1392), two));
+        }
+
+        [Fact]
+        public void ResolveCompactBounds_SavedOrEdgeDefault()
+        {
+            var wa = new System.Windows.Rect(0, 0, 2560, 1392);
+            var areas = new[] { wa };
+            // expand сохранил — collapse восстановил: валидный saved возвращается как есть
+            var saved = new System.Windows.Rect(2140, 0, 420, 1392);
+            Assert.Equal(saved, UiHelper.ResolveCompactBounds(saved, areas, wa));
+            // мусорный (фул-скрин) или отсутствующий — дефолтная полоса у правого края
+            var fromJunk = UiHelper.ResolveCompactBounds(new System.Windows.Rect(2140, 0, 2574, 1454), areas, wa);
+            Assert.Equal(2140, fromJunk.Left);
+            Assert.Equal(420, fromJunk.Width);
+            Assert.Equal(UiHelper.ComputeCompactBounds(wa), UiHelper.ResolveCompactBounds(null, areas, wa));
+        }
     }
 }

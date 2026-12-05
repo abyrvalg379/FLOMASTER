@@ -379,8 +379,8 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top"
                         WindowChrome.IsHitTestVisibleInChrome="True">
-                <Button Style="{StaticResource CaptionButtonStyle}" Content="&#xE8A7;"
-                        ToolTip="Switch to widget" Click="SwitchLauncher_Click"/>
+                <Button Style="{StaticResource CaptionButtonStyle}" Content="{Binding FormSwitchIcon}"
+                        ToolTip="{Binding FormSwitchTooltip}" Click="SwitchLauncher_Click"/>
                 <Button Style="{StaticResource CaptionButtonStyle}" Content="&#xE921;"
                         ToolTip="Minimize" Click="CaptionMinimize_Click"/>
                 <Button Style="{StaticResource CaptionButtonStyle}" Content="&#xE923;"

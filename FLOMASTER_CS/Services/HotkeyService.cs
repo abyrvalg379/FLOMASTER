@@ -72,7 +72,9 @@ namespace FLOMASTER.Services
         {
             if (msg == WM_HOTKEY && wParam.ToInt32() == HOTKEY_ID)
             {
-                if (_vm.HotkeyOpensDashboard) _toggleDashboard();
+                // legacy: тоггл дашборда/маленького окна по рульке; новый мир — всегда
+                // OverlayWindow в текущей форме (компакт или широкий — каким оно есть)
+                if (_vm.HotkeyOpensDashboard || !_vm.ClassicWidgetEnabled) _toggleDashboard();
                 else _toggleWindow();
                 handled = true;
             }

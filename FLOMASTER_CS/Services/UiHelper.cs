@@ -91,6 +91,48 @@ namespace FLOMASTER.Services
             return bandWidth > 0 && bandWidth - chipsWidth - gap < minField;
         }
 
+        /// <summary>Геометрия компактного вида (DIP): полоса у правого края рабочей области.
+        /// Высота = рабочая область минус вертикальные отступы; ширина — параметр (дефолт 420).
+        /// workArea — рабочая область целевого монитора в DIP.</summary>
+        public static System.Windows.Rect ComputeCompactBounds(
+            System.Windows.Rect workArea, double marginVertical = 0, double marginRight = 0, double width = 420)
+        {
+            double w = width > 0 ? width : 420;
+            double mv = marginVertical < 0 ? 0 : marginVertical;
+            double mr = marginRight < 0 ? 0 : marginRight;
+            double h = Math.Max(120, workArea.Height - 2 * mv);
+            return new System.Windows.Rect(workArea.Right - mr - w, workArea.Top + mv, w, h);
+        }
+
+        /// <summary>Bounds компакта валидны: целиком помещаются в ОДИН из work areas (ширина/высота
+        /// не больше его). Страховка от рассинхронов (max-rect, отключённый монитор, другой DPI):
+        /// невалидный rect — сброс к дефолтной полосе, иначе окно стартует за экраном навсегда.</summary>
+        public static bool IsCompactBoundsValid(
+            System.Windows.Rect bounds, IReadOnlyList<System.Windows.Rect> workAreas)
+        {
+            if (bounds.Width <= 0 || bounds.Height <= 0
+                || double.IsNaN(bounds.Width) || double.IsNaN(bounds.Height)) return false;
+            const double eps = 0.5;
+            foreach (var wa in workAreas)
+            {
+                if (bounds.Width <= wa.Width + eps && bounds.Height <= wa.Height + eps
+                    && bounds.Left >= wa.Left - eps && bounds.Top >= wa.Top - eps
+                    && bounds.Right <= wa.Right + eps && bounds.Bottom <= wa.Bottom + eps)
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>Итоговый rect компакта при показе: сохранённый (expand сохранил — collapse
+        /// восстанавливает), если он валиден на текущих мониторах; иначе дефолтная полоса у края.</summary>
+        public static System.Windows.Rect ResolveCompactBounds(
+            System.Windows.Rect? saved, IReadOnlyList<System.Windows.Rect> workAreas,
+            System.Windows.Rect defaultWorkArea, double marginVertical = 0, double marginRight = 0)
+        {
+            if (saved is { } s && IsCompactBoundsValid(s, workAreas)) return s;
+            return ComputeCompactBounds(defaultWorkArea, marginVertical, marginRight);
+        }
+
         /// <summary>История поиска: дедуп без учёта регистра, свежий сверху, cap. Мутирует список.</summary>
         public static void PushSearchHistory(List<string> history, string query, int cap = 10)
         {

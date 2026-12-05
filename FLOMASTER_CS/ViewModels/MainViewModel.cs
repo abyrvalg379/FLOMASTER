@@ -381,6 +381,44 @@ namespace FLOMASTER.ViewModels
             set { _config.DashboardHtmlEnabled = value; _store.Save(_config); OnPropertyChanged(); }
         }
 
+        /// <summary>Классический виджет MainWindow (LEGACY, заморожен): false — компакт-дашборд. General.</summary>
+        public bool ClassicWidgetEnabled
+        {
+            get => _config.ClassicWidgetEnabled;
+            set { _config.ClassicWidgetEnabled = value; _store.Save(_config); OnPropertyChanged(); }
+        }
+
+        /// <summary>Отступ компакта от верха/низа рабочей области (APPEARANCE); применяется на лету.</summary>
+        public double CompactMarginVertical
+        {
+            get => _config.CompactMarginVertical;
+            set { _config.CompactMarginVertical = value; _store.Save(_config); OnPropertyChanged(); }
+        }
+
+        /// <summary>Отступ компакта от правого края рабочей области (APPEARANCE); применяется на лету.</summary>
+        public double CompactMarginRight
+        {
+            get => _config.CompactMarginRight;
+            set { _config.CompactMarginRight = value; _store.Save(_config); OnPropertyChanged(); }
+        }
+
+        /// <summary>Сохранялись ли bounds компакта (иначе дефолт — полоса у правого края).</summary>
+        public bool HasCompactBounds => _config.CompactWidth > 0 && _config.CompactHeight > 0;
+
+        /// <summary>Сохранённые bounds компакта (DIP).</summary>
+        public (double Left, double Top, double Width, double Height) CompactBounds =>
+            (_config.CompactLeft, _config.CompactTop, _config.CompactWidth, _config.CompactHeight);
+
+        /// <summary>Запомнить место/размер компакта — переживает перезапуск.</summary>
+        public void SaveCompactBounds(double left, double top, double width, double height)
+        {
+            _config.CompactLeft = left;
+            _config.CompactTop = top;
+            _config.CompactWidth = width;
+            _config.CompactHeight = height;
+            _store.Save(_config);
+        }
+
         /// <summary>Мета размер/дата в строках Projects (APPEARANCE).</summary>
         public bool ProjectFileDetailsEnabled
         {

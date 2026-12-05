@@ -102,20 +102,44 @@ namespace FLOMASTER
 
         private readonly System.Windows.Threading.DispatcherTimer _searchDebounce;
 
+        // дебаунс сейва bounds компакта (LocationChanged/SizeChanged → конфиг через 400мс)
+        private readonly System.Windows.Threading.DispatcherTimer _compactSaveDebounce = new()
+        {
+            Interval = TimeSpan.FromMilliseconds(400)
+        };
+
+        // компакт-виджет: то же окно, сжатое в полосу у правого края (аккордеон = narrow-режим)
+        private bool _compact;
+
+        /// <summary>Компакт-форма активна (узкое окно у края); false — полноэкранный дашборд.</summary>
+        public bool CompactMode => _compact;
+
+        /// <summary>Иконка кнопки формы: ⇱ развернуть в дашборд (E740 FullScreen) / ⇩ сжать в компакт
+        /// (E73F BackToWindow). Maximized/full-bleed — всегда ⇩: тоггл оттуда схлопывает.</summary>
+        public string FormSwitchIcon =>
+            (_compact && WindowState == WindowState.Normal) ? "" : "";
+
+        /// <summary>Подсказка кнопки формы — следует за видимым состоянием (компакт ↔ полный вид).</summary>
+        public string FormSwitchTooltip =>
+            (_compact && WindowState == WindowState.Normal) ? "Expand to dashboard" : "Switch to compact widget";
+
         // INPC окна: живые тексты (статус/апдейт/варнинги) приходят из VM через прокси
         public event PropertyChangedEventHandler? PropertyChanged;
         private void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
         /// <param name="owner">Маленькое окно, если создано (старт с дашборда — null).</param>
         /// <param name="ui">Владелец окон — кнопка свапа дашборд↔виджет в шапке.</param>
+        /// <param name="startCompact">Старт компакт-виджетом (новый мир); false — дашборд.</param>
         public OverlayWindow(MainViewModel viewModel, Window? owner,
-            System.Windows.Forms.Screen? preferredScreen = null, UiController? ui = null)
+            System.Windows.Forms.Screen? preferredScreen = null, UiController? ui = null,
+            bool startCompact = false)
         {
             InitializeComponent();
             _vm = viewModel;
             _ui = ui;
             _owner = owner;
             _preferredScreen = preferredScreen;
+            _compact = startCompact;
             DataContext = this;
 
             BuildAppAndProfileTiles();
@@ -204,14 +228,30 @@ namespace FLOMASTER
                     RebuildRecentTiles();
                 }
                 else if (e.PropertyName == nameof(MainViewModel.AdaptiveLayoutEnabled)) ApplyDashboardLayout();
+                else if (e.PropertyName == nameof(MainViewModel.CompactMarginVertical)
+                    || e.PropertyName == nameof(MainViewModel.CompactMarginRight))
+                {
+                    // на лету: компакт отъезжает от края; новая геометрия — и в конфиг
+                    if (_compact) { ApplyCompactBounds(Width); TrySaveCompactBounds(); }
+                }
             };
 
             PositionOnOwnerScreen();
-            LocationChanged += (_, _) => SnapToMonitorIfChanged();
-            StateChanged += (_, _) => { if (WindowState == WindowState.Normal) ApplyScreenBounds(); };
+            LocationChanged += (_, _) => { SnapToMonitorIfChanged(); ScheduleCompactSave(); };
+            StateChanged += (_, _) =>
+            {
+                // кнопка формы следует за видимым состоянием (Maximized → ⇩ схлопнуть)
+                Raise(nameof(FormSwitchIcon));
+                Raise(nameof(FormSwitchTooltip));
+                if (_boundsLock) return;
+                // maximize — системная, не форма; его rect не канон компакта (сейвы — только Normal),
+                // restore — назад в форму по сохранённым bounds
+                if (WindowState == WindowState.Normal) ApplyFormBounds();
+            };
+            Closing += (_, _) => TrySaveCompactBounds(); // bounds компакта переживают закрытие
             // ширина свободной полосы под панель обновления зависит от фактического размера окна;
             // там же — перестройка колонок по ширине (адаптив, APPEARANCE)
-            SizeChanged += (_, _) => { ComputeUpdatePanelLayout(); ApplyDashboardLayout(); };
+            SizeChanged += (_, _) => { ComputeUpdatePanelLayout(); ApplyDashboardLayout(); ScheduleCompactSave(); };
             Loaded += (_, _) => { ComputeUpdatePanelLayout(); ApplyDashboardLayout(); };
             // панель обновления — член семьи шторок: появление с анимацией (биндинг видимости не трогаем)
             UpdatePanel.IsVisibleChanged += (_, e) =>
@@ -220,6 +260,7 @@ namespace FLOMASTER
             };
 
             // debounce поиска: 250 мс после последнего нажатия — без дрожи при быстром наборе
+            _compactSaveDebounce.Tick += (_, _) => { _compactSaveDebounce.Stop(); TrySaveCompactBounds(); };
             _searchDebounce = new System.Windows.Threading.DispatcherTimer
             {
                 Interval = TimeSpan.FromMilliseconds(250)
@@ -483,9 +524,9 @@ namespace FLOMASTER
 
         /// <summary>Строка поиска: поиск и чипы запущенных — соседние колонки сетки (зазор 8,
         /// оверлей исключён); если поле сжалось бы ниже своего MinWidth (160 narrow / 420 wide)
-        /// — чипы переносятся на строку под поиском (правое выравнивание). Правый −8 компенсирует
-        /// хвостовой марджин последней пилюли — край чипа на кромке контента. Зовётся при
-        /// раскладке и после ребилда чипов.</summary>
+        /// — чипы переносятся на строку под поиском (ВЛЕВО — решение владельца). Правый −8
+        /// компенсирует хвостовой марджин последней пилюли — край чипа на кромке контента.
+        /// Зовётся при раскладке и после ребилда чипов.</summary>
         private void UpdateSearchRowLayout()
         {
             RunningList.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -719,7 +760,7 @@ namespace FLOMASTER
                 System.Windows.Forms.Screen.AllScreens.Any(s => s.DeviceName == _preferredScreen.DeviceName))
             {
                 _screen = _preferredScreen;
-                ApplyScreenBounds();
+                ApplyFormBounds();
                 return;
             }
             try
@@ -731,7 +772,15 @@ namespace FLOMASTER
             catch { }
             _screen ??= System.Windows.Forms.Screen.PrimaryScreen
                 ?? System.Windows.Forms.Screen.AllScreens[0];
-            ApplyScreenBounds();
+            ApplyFormBounds();
+        }
+
+        /// <summary>Геометрия по текущей форме: компакт — полоса у края/сохранённые bounds,
+        /// дашборд — рабочая область (как и всегда до компакта).</summary>
+        private void ApplyFormBounds()
+        {
+            if (_compact) RestoreCompactBounds();
+            else ApplyScreenBounds();
         }
 
         private void ApplyScreenBounds()
@@ -740,12 +789,139 @@ namespace FLOMASTER
             // Bounds физические (PMv2); WPF-координаты — DIP: делим на масштаб целевого монитора
             var b = _screen.WorkingArea;
             double k = ScaleOf(_screen);
-            Left = b.Left / k; Top = b.Top / k;
-            Width = b.Width / k; Height = b.Height / k;
+            SetBoundsRaw(new Rect(b.Left / k, b.Top / k, b.Width / k, b.Height / k));
+        }
+
+        private Rect WorkingAreaDip()
+        {
+            var b = _screen.WorkingArea;
+            double k = ScaleOf(_screen);
+            return new Rect(b.Left / k, b.Top / k, b.Width / k, b.Height / k);
+        }
+
+        /// <summary>Все work areas мониторов в DIP (у каждого свой масштаб) — для валидации bounds.</summary>
+        private List<Rect> AllWorkAreasDip()
+        {
+            var list = new List<Rect>();
+            foreach (var s in System.Windows.Forms.Screen.AllScreens)
+            {
+                var b = s.WorkingArea;
+                double k = ScaleOf(s);
+                list.Add(new Rect(b.Left / k, b.Top / k, b.Width / k, b.Height / k));
+            }
+            return list;
+        }
+
+        // программная запись bounds: слушатели (snap/сейвы) не пересчитывают mid-state
+        // (Left уже новый, Width ещё старый) — источник затирания конфига фул-скрин размерами
+        private bool _boundsLock;
+
+        private void SetBoundsRaw(Rect r)
+        {
+            _boundsLock = true;
+            try
+            {
+                Left = r.Left; Top = r.Top; Width = r.Width; Height = r.Height;
+            }
+            finally { _boundsLock = false; }
+        }
+
+        /// <summary>Дефолт компакта: полоса у правого края рабочей области (ширина — параметр,
+        /// дефолт 420). Через него же налету едут Compact margins.</summary>
+        private void ApplyCompactBounds(double? width = null)
+        {
+            double w = width ?? 420;
+            if (double.IsNaN(w) || w <= 0) w = 420;
+            SetBoundsRaw(UiHelper.ComputeCompactBounds(
+                WorkingAreaDip(), _vm.CompactMarginVertical, _vm.CompactMarginRight, w));
+        }
+
+        /// <summary>Компакт на место: СОХРАНЁННЫЙ rect (expand сохранил — collapse восстанавливает),
+        /// если он валиден на текущих мониторах; иначе дефолт у края. Из текущего состояния окна
+        /// ничего не выводится.</summary>
+        private void RestoreCompactBounds()
+        {
+            Rect? saved = null;
+            if (_vm.HasCompactBounds)
+            {
+                var (l, t, w, h) = _vm.CompactBounds;
+                saved = new Rect(l, t, w, h);
+            }
+            SetBoundsRaw(UiHelper.ResolveCompactBounds(
+                saved, AllWorkAreasDip(), WorkingAreaDip(),
+                _vm.CompactMarginVertical, _vm.CompactMarginRight));
+        }
+
+        /// <summary>Сейв bounds компакта в конфиг — только compact-форма и Normal-состояние
+        /// (max-rect не канон; там берём RestoreBounds). Rect валидируется: мусор не пишем —
+        /// пишем дефолтную полосу (страховка от старта за экраном).</summary>
+        private void TrySaveCompactBounds()
+        {
+            if (!_compact || _boundsLock) return;
+            Rect r = WindowState == WindowState.Normal
+                ? new Rect(Left, Top, Width, Height)
+                : new Rect(RestoreBounds.X, RestoreBounds.Y, RestoreBounds.Width, RestoreBounds.Height);
+            if (double.IsNaN(r.Width) || r.Width <= 0 || double.IsNaN(r.Height) || r.Height <= 0) return;
+            if (!UiHelper.IsCompactBoundsValid(r, AllWorkAreasDip()))
+                r = UiHelper.ComputeCompactBounds(WorkingAreaDip(), _vm.CompactMarginVertical, _vm.CompactMarginRight);
+            _vm.SaveCompactBounds(r.X, r.Y, r.Width, r.Height);
+        }
+
+        /// <summary>Сейв с дебаунсом: таск/ресайз не пишут конфиг на каждый пиксель.</summary>
+        private void ScheduleCompactSave()
+        {
+            if (!_compact || _boundsLock) return;
+            _compactSaveDebounce.Stop();
+            _compactSaveDebounce.Start();
+        }
+
+        /// <summary>Смена формы ⇱/⇩ одним тогглом: запомнить место компакта, переключить геометрию.
+        /// Из Maximized/full-bleed тоггл ВСЕГДА схлопывает в компакт (по спеке: ⇩ — один клик),
+        /// а не «половинит» переходом через Normal.</summary>
+        public void ToggleCompact()
+        {
+            if (WindowState != WindowState.Normal) { CollapseFromMaximized(); return; }
+            SetCompact(!_compact);
+        }
+
+        /// <summary>Схлопывание из Maximized в компакт атомарно: флаг + Normal + сохранённые
+        /// compact bounds (SetBoundsRaw под локом — mid-state не виден). WPF-restore после
+        /// un-maximize не должен перебить геометрию — страховка повтором на Loaded.</summary>
+        private void CollapseFromMaximized()
+        {
+            if (_compact) TrySaveCompactBounds(); // compact до maximize: в конфиг уходит RestoreBounds
+            _compact = true;
+            WindowState = WindowState.Normal;
+            Topmost = _vm.TopMostEnabled;
+            ApplyFormBounds(); // → RestoreCompactBounds → SetBoundsRaw: сохранённый rect, без вывода из текущего
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_compact && WindowState == WindowState.Normal) ApplyFormBounds();
+            }), System.Windows.Threading.DispatcherPriority.Loaded);
+            Raise(nameof(CompactMode));
+            Raise(nameof(FormSwitchIcon));
+            Raise(nameof(FormSwitchTooltip));
+            _ui?.OnOverlayFormChanged(true);
+        }
+
+        private void SetCompact(bool compact)
+        {
+            if (_compact == compact) return;
+            if (_compact) TrySaveCompactBounds(); // expand: СНАЧАЛА сохранить текущие компактные bounds
+            _compact = compact;
+            WindowState = WindowState.Normal; // форма живёт в Normal; maximize — системная, не форма
+            // topmost по форме: компакт наследует «Always on top», дашборд — «Dashboard on top»
+            Topmost = _compact ? _vm.TopMostEnabled : _vm.OverlayTopmost;
+            ApplyFormBounds();
+            Raise(nameof(CompactMode));
+            Raise(nameof(FormSwitchIcon));
+            Raise(nameof(FormSwitchTooltip));
+            _ui?.OnOverlayFormChanged(_compact);
         }
 
         private void SnapToMonitorIfChanged()
         {
+            if (_boundsLock) return; // программная запись bounds — не трогаем mid-state
             var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
             if (handle == IntPtr.Zero) return;
 
@@ -769,7 +945,9 @@ namespace FLOMASTER
             if (match != null && !match.Equals(_screen))
             {
                 _screen = match;
-                ApplyScreenBounds();
+                // компакт приезжает краем нового монитора с той же шириной; дашборд — как всегда
+                if (_compact) { ApplyCompactBounds(Width); TrySaveCompactBounds(); }
+                else ApplyScreenBounds();
             }
         }
 

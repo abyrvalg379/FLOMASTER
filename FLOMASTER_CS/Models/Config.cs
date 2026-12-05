@@ -103,6 +103,21 @@ namespace FLOMASTER.Models
         /// <summary>Дашборд на WebView2 (HTML, beta): false — классический OverlayWindow (fallback).</summary>
         public bool DashboardHtmlEnabled { get; set; } = false;
 
+        /// <summary>Классический маленький виджет MainWindow (LEGACY, заморожен): false — компакт-дашборд.</summary>
+        public bool ClassicWidgetEnabled { get; set; } = false;
+
+        /// <summary>Отступ компактного окна от верха/низа рабочей области (DIP).</summary>
+        public double CompactMarginVertical { get; set; } = 0;
+
+        /// <summary>Отступ компактного окна от правого края рабочей области (DIP).</summary>
+        public double CompactMarginRight { get; set; } = 0;
+
+        /// <summary>Bounds компактного вида (DIP). Width/Height ≤ 0 — не сохранялись: дефолт у правого края.</summary>
+        public double CompactLeft { get; set; } = 0;
+        public double CompactTop { get; set; } = 0;
+        public double CompactWidth { get; set; } = 0;
+        public double CompactHeight { get; set; } = 0;
+
         /// <summary>Мета размер/дата в строках Projects дашборда.</summary>
         public bool ProjectFileDetailsEnabled { get; set; } = true;
 

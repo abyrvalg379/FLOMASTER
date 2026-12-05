@@ -98,7 +98,10 @@ namespace FLOMASTER.Services
             menu.Items.Add(new WinForms.ToolStripSeparator());
             if (_switchLauncher != null)
             {
-                var switchItem = menu.Items.Add(_vm.HotkeyOpensDashboard ? "Switch to widget" : "Switch to dashboard");
+                // подпись тумблера: legacy — дашборд/виджет; новый мир — компакт/дашборд в одном окне
+                var switchItem = menu.Items.Add(_vm.ClassicWidgetEnabled
+                    ? (_vm.HotkeyOpensDashboard ? "Switch to widget" : "Switch to dashboard")
+                    : (_vm.HotkeyOpensDashboard ? "Switch to compact widget" : "Expand to dashboard"));
                 switchItem.Click += (_, _) => _switchLauncher();
             }
             var showItem = menu.Items.Add("Show FLOMASTER");

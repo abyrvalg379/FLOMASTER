@@ -8,6 +8,7 @@
         <WindowChrome CaptionHeight="40" ResizeBorderThickness="0" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
     <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
         <Style x:Key="DlgText" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="FontSize" Value="12.5"/>
@@ -250,11 +251,13 @@
                         <CheckBox Style="{StaticResource DlgCheck}" Content="Start with Windows" IsChecked="{Binding AutoStartEnabled}"
                                   ToolTip="FLOMASTER starts when you log in"/>
                         <CheckBox Style="{StaticResource DlgCheck}" Content="Always on top" IsChecked="{Binding TopMostEnabled}"
-                                  ToolTip="The small launcher window stays on top"/>
+                                  ToolTip="Stays on top: the compact widget (legacy — the small window)"/>
                         <CheckBox Style="{StaticResource DlgCheck}" Content="Start minimized" IsChecked="{Binding StartMinimized}"
                                   ToolTip="Start in the tray: no windows until hotkey or tray click"/>
                         <CheckBox Style="{StaticResource DlgCheck}" Content="Start with dashboard" IsChecked="{Binding StartupDashboard}"
-                                  ToolTip="FLOMASTER starts with the fullscreen dashboard instead of the small window"/>
+                                  ToolTip="Start expanded as the full dashboard (default: compact widget at the screen edge)"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="Classic widget (legacy)" IsChecked="{Binding ClassicWidgetEnabled}"
+                                  ToolTip="Old small launcher window (frozen); off — the compact dashboard widget"/>
                         <TextBlock Text="UPDATES" Style="{StaticResource DlgHeader}"/>
                         <CheckBox Style="{StaticResource DlgCheck}" Content="Check for updates on start" IsChecked="{Binding CheckUpdatesEnabled}"/>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
@@ -279,9 +282,13 @@
                                     BorderBrush="{DynamicResource BorderBrush}" Padding="12,6" Cursor="Hand"
                                     MinWidth="120" ToolTip="Click, then press the combination (Esc cancels)"/>
                         </StackPanel>
+                        <!-- рулька маршрутизации хоткея живёт только в legacy-мире (MainWindow);
+                             в новом хоткей тогглит OverlayWindow в текущей форме -->
                         <CheckBox Style="{StaticResource DlgCheck}" Content="Hotkey → dashboard" IsChecked="{Binding HotkeyOpensDashboard}"
+                                  Visibility="{Binding ClassicWidgetEnabled, Converter={StaticResource BoolToVis}}"
                                   ToolTip="The hotkey opens the fullscreen dashboard (off — the small window)"/>
                         <TextBlock Style="{StaticResource DlgDim}" Text="What the hotkey opens: the fullscreen dashboard or the small launcher window."
+                                   Visibility="{Binding ClassicWidgetEnabled, Converter={StaticResource BoolToVis}}"
                                    Margin="0,0,0,10"/>
                         <CheckBox Style="{StaticResource DlgCheck}" Content="Dashboard on top" IsChecked="{Binding OverlayTopmost}"
                                   ToolTip="The dashboard stays above other windows"/>
@@ -313,6 +320,23 @@
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>
+                        <TextBlock Text="COMPACT WIDGET" Style="{StaticResource DlgHeader}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <TextBlock Style="{StaticResource DlgText}" Text="Vertical margin:" Margin="0,0,8,0"/>
+                            <TextBox Width="64" Height="26" VerticalContentAlignment="Center"
+                                     Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}"
+                                     BorderBrush="{DynamicResource BorderBrush}"
+                                     Text="{Binding CompactMarginVertical, UpdateSourceTrigger=LostFocus}"
+                                     ToolTip="Compact window inset from the top/bottom of the work area, px"/>
+                            <TextBlock Style="{StaticResource DlgText}" Text="Right gap:" Margin="14,0,8,0"/>
+                            <TextBox Width="64" Height="26" VerticalContentAlignment="Center"
+                                     Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}"
+                                     BorderBrush="{DynamicResource BorderBrush}"
+                                     Text="{Binding CompactMarginRight, UpdateSourceTrigger=LostFocus}"
+                                     ToolTip="Compact window inset from the right screen edge, px"/>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource DlgDim}" Text="Applied live to the compact widget; its saved position/size survive restarts."
+                                   Margin="0,0,0,10"/>
                         <TextBlock Text="ANIMATION" Style="{StaticResource DlgHeader}"/>
                         <CheckBox Style="{StaticResource DlgCheck}" Content="Launcher animation" IsChecked="{Binding AnimationEnabled}"
                                   ToolTip="Height animation of the small launcher window"/>

@@ -10,9 +10,11 @@ using FLOMASTER.Services;
 namespace FLOMASTER
 {
     /// <summary>
-    /// Маленькое окно лаунчера. Трей, глобальный хоткей и создание оверлея живут на уровне
-    /// приложения (TrayService / HotkeyService / UiController) — окно может вообще не
-    /// создаваться (старт с дашборда). Закрытие = скрыть в трей; настоящий выход — Quit.
+    /// LEGACY, ЗАМОРОЖЕН: старый маленький виджет (флаг Config.ClassicWidgetEnabled, по умолчанию выключен).
+    /// Не развивать, не переносить сюда фичи, не рефакторить; новый мир — компакт-форма OverlayWindow.
+    /// Трей, глобальный хоткей и создание оверлея живут на уровне приложения
+    /// (TrayService / HotkeyService / UiController) — окно может вообще не создаваться.
+    /// Закрытие = скрыть в трей; настоящий выход — Quit.
     /// </summary>
     public partial class MainWindow : Window
     {
