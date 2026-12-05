@@ -333,8 +333,8 @@ namespace FLOMASTER
 
         private string _layoutMode = "";
 
-        /// <summary>Перестройка колонок по ширине: wide (3) / medium (2 + нижняя зона) / narrow (стек).
-        /// Высота Grid и MaxHeight зависят от фактического размера — обновляются каждый вызов.</summary>
+        /// <summary>Перестройка колонок по ширине: wide (3 колонки) / narrow (компакт-аккордеон).
+        /// Высота Grid и капы зависят от фактического размера — обновляются каждый вызов.</summary>
         private void ApplyDashboardLayout()
         {
             var mode = _vm.AdaptiveLayoutEnabled
@@ -344,70 +344,107 @@ namespace FLOMASTER
             {
                 _layoutMode = mode;
                 ApplyLayoutStructure(mode);
+                Raise(nameof(AccordionMode)); // компакт-плитки следуют за режимом
+                if (mode == "wide") RestoreSectionHeaders(); // live-возврат: свёртка не должна «залипать»
             }
 
             var narrow = mode == "narrow";
-            var medium = mode == "medium";
-            // внешний скролл — только общий стек; в wide/medium ползунок гасим, иначе он
+            // внешний скролл — только общий стек narrow; в wide ползунок гасим, иначе он
             // перекрывает resize-грип и живёт поверх колонок с их собственными скроллами
             RootScroller.VerticalScrollBarVisibility = narrow ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
-            // Grid внутри ScrollViewer измеряется в бесконечность — фиксируем высоту под вьюпорт,
-            // иначе внутренние скроллы колонок перестанут появляться (контент вытянется целиком)
-            ContentGrid.Height = narrow ? double.NaN : RootScroller.ActualHeight;
+            // Grid внутри ScrollViewer измеряется в бесконечность — в wide фиксируем высоту
+            // под вьюпорт (гард: до первого layout ActualHeight=0 схлопнул бы контент)
+            ContentGrid.Height = narrow || RootScroller.ActualHeight < 100
+                ? double.NaN
+                : RootScroller.ActualHeight;
+            // поля колонок: в narrow у Projects не должно быть своего правого отступа —
+            // иначе её заголовки уходят вправо от общего края Config-чипа/плиток/Recent
+            Col2Wrap.Margin = narrow ? new Thickness(0) : new Thickness(0, 0, 36, 0);
 
-            // капы контента: в narrow стек общий, в medium нижняя зона не должна съедать верх
-            // (RecentFrame 460px + профили + роли в Auto-строке сжимали колонки до обрубка)
-            var cap = narrow ? Math.Max(240, ActualHeight * 0.4) : double.PositiveInfinity;    // ~40% окна
-            var capLower = medium ? Math.Max(240, ActualHeight * 0.45) : cap;                   // нижняя зона medium
-            Col1Scroller.MaxHeight = cap;
-            Col3Scroller.MaxHeight = capLower;
-            ProjectFilesFrame.MaxHeight = cap;
-            Col2Wrap.RowDefinitions[2].Height = narrow ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
+            // единая кромка компакт-режима: шапка, поиск, контент и статус-бар — одной ширины
+            // с общими полями; в wide всё живёт своими историческими отступами
+            if (narrow)
+            {
+                const double pad = 24;
+                ContentGrid.Margin = CompactContentMargin(pad);
+                HeaderBand.Margin = new Thickness(pad, 16, pad, 12); // правое 12 → общий кромка
+                SearchBand.Margin = new Thickness(pad, 0, pad, 16);
+                SearchHost.HorizontalAlignment = HorizontalAlignment.Stretch;
+                SearchHost.MaxWidth = double.PositiveInfinity;
+                StatusBarCtl.HorizontalInset = pad;
+                // кромка col1: панель без правого отступа, чип — без правого марджина стиля;
+                // AppsList компенсирует правый зазор плиток (0,0,10,10) — край плиток ровно по кромке
+                Col1Panel.Margin = new Thickness(0);
+                OcioConfigChip.Margin = new Thickness(0, 0, 0, 10);
+                AppsList.Margin = new Thickness(0, 0, -10, 0);
+            }
+            else
+            {
+                ContentGrid.Margin = new Thickness(36, 0, 36, 12);
+                HeaderBand.Margin = new Thickness(36, 22, 12, 14);
+                SearchBand.Margin = new Thickness(36, 0, 36, 20);
+                SearchHost.HorizontalAlignment = HorizontalAlignment.Left;
+                SearchHost.MaxWidth = 720;
+                StatusBarCtl.HorizontalInset = 20;
+                Col1Panel.Margin = new Thickness(0, 0, 36, 0);
+                OcioConfigChip.Margin = new Thickness(0, 0, 10, 10);
+                AppsList.Margin = new Thickness(0);
+            }
 
-            // в narrow есть общий ползунок — внутренние прячем, чтобы не стояли рядом парами
-            // (скролл колесом/тачем у внутренних остаётся)
-            var innerBar = narrow ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Auto;
-            Col1Scroller.VerticalScrollBarVisibility = innerBar;
-            Col3Scroller.VerticalScrollBarVisibility = innerBar;
-            ProjectFilesScroll.VerticalScrollBarVisibility = innerBar;
-            RecentScroll.VerticalScrollBarVisibility = innerBar;
+            // narrow: аккордеон — секции свёрнуты, скролл нужен только спискам Projects/Recent
+            // (кап ~40% окна); приложения — якорь без скролла, зоны без капа
+            var capList = narrow ? Math.Max(240, ActualHeight * 0.4) : double.PositiveInfinity;
+            Col1Scroller.MaxHeight = double.PositiveInfinity;
+            Col3Scroller.MaxHeight = double.PositiveInfinity;
+            ProjectFilesFrame.MaxHeight = capList;
+            Col2Wrap.RowDefinitions[3].Height = narrow ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
+            RecentFrame.Height = narrow ? double.NaN : 460;
+            RecentFrame.MaxHeight = capList;
+
+            // в narrow зоны без баров: Disabled (не Hidden!) — Hidden резервирует полосу справа
+            // и уводит правый край Config-чипа/плиток/Recent левее заголовков аккордеона;
+            // у списков Projects/Recent внутренний бар остаётся (единственное допустимое место)
+            var zoneBar = narrow ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+            Col1Scroller.VerticalScrollBarVisibility = zoneBar;
+            Col3Scroller.VerticalScrollBarVisibility = zoneBar;
+            ProjectFilesScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+            RecentScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+
+            ApplyAccordion(); // вид секций (аккордеон narrow / эталон wide) следует за режимом
         }
 
         private void ApplyLayoutStructure(string mode)
         {
             ContentGrid.ColumnDefinitions.Clear();
             ContentGrid.RowDefinitions.Clear();
-            switch (mode)
+            // плитки приложений: narrow — строгая сетка 2 в ряд (якорь режима), wide — wrap с драгом
+            var panelFactory = new FrameworkElementFactory(mode == "narrow"
+                ? typeof(System.Windows.Controls.Primitives.UniformGrid)
+                : typeof(AnimatedWrapPanel));
+            if (mode == "narrow")
+                panelFactory.SetValue(System.Windows.Controls.Primitives.UniformGrid.ColumnsProperty, 2);
+            AppsList.ItemsPanel = new ItemsPanelTemplate(panelFactory);
+            if (mode == "narrow")
             {
-                case "medium":
-                    // слева конфиг+приложения, справа проекты; профили+recent+роли — нижней зоной
-                    ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.25, GridUnitType.Star) });
-                    ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                    ContentGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-                    ContentGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                    Place(Col1Scroller, 0, 0, 1);
-                    Place(Col2Wrap, 1, 0, 1);
-                    Place(Col3Scroller, 0, 1, 2);
-                    break;
-                case "narrow":
-                    // вертикальный стек: конфиг+приложения → проекты → профили+recent+роли
-                    ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                    ContentGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                    ContentGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                    ContentGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                    Place(Col1Scroller, 0, 0, 1);
-                    Place(Col2Wrap, 0, 1, 1);
-                    Place(Col3Scroller, 0, 2, 1);
-                    break;
-                default: // wide: текущий вид — 3 колонки
-                    ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.25, GridUnitType.Star) });
-                    ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                    ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                    ContentGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-                    Place(Col1Scroller, 0, 0, 1);
-                    Place(Col2Wrap, 1, 0, 1);
-                    Place(Col3Scroller, 2, 0, 1);
-                    break;
+                // компакт-стек: конфиг+приложения → проекты → профили+recent+роли
+                ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                ContentGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                ContentGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                ContentGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                Place(Col1Scroller, 0, 0, 1);
+                Place(Col2Wrap, 0, 1, 1);
+                Place(Col3Scroller, 0, 2, 1);
+            }
+            else
+            {
+                // wide: текущий вид — 3 колонки
+                ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.25, GridUnitType.Star) });
+                ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                ContentGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+                Place(Col1Scroller, 0, 0, 1);
+                Place(Col2Wrap, 1, 0, 1);
+                Place(Col3Scroller, 2, 0, 1);
             }
         }
 
@@ -417,6 +454,160 @@ namespace FLOMASTER
             Grid.SetRow(el, row);
             Grid.SetColumnSpan(el, columnSpan);
         }
+
+        /// <summary>Марджин контента compact-режима: правый = pad − резерв страничного скроллбара.
+        /// Бар живёт в полосе отступа (pad 24 > ширина бара), кромка шапки/поиска/контента/статус-бара
+        /// остаётся одной и при баре, и без; ширина контента (W − 2·pad) от бара не зависит —
+        /// появление бара не делает рефлоу. Резерв меряется рантаймом (ActualWidth − ViewportWidth),
+        /// а не константой: фактическая ширина бара зависит от темы/DPI.</summary>
+        private Thickness CompactContentMargin(double pad)
+        {
+            double reserve = RootScroller.ActualWidth - RootScroller.ViewportWidth;
+            if (reserve < 0.5) reserve = 0;
+            return new Thickness(pad, 8, pad - reserve, 12);
+        }
+
+        /// <summary>Страничный бар появился/исчез (разворот секций, ресайз) — пересчитать
+        /// компенсацию; без этого кромка поиска/шапки/статуса выпирала правее контента.</summary>
+        private void RootScroller_ScrollChanged(object sender, ScrollChangedEventArgs e)
+        {
+            if (_layoutMode != "narrow") return;
+            var m = CompactContentMargin(24);
+            if (Math.Abs(ContentGrid.Margin.Right - m.Right) > 0.25) ContentGrid.Margin = m;
+        }
+
+        // ---- Аккордеон компакт-режима (Narrow): секции свёрнуты в заголовки ----
+
+        // сессионное состояние развёрнутости (в конфиг не пишется, живёт в пределах окна)
+        private bool _accProjects, _accProfiles, _accRecent, _accRoles;
+
+        /// <summary>Компакт-режим активен (Narrow): аккордеон секций и ужатые плитки.</summary>
+        public bool AccordionMode => _layoutMode == "narrow";
+
+        private void AccProjects_Click(object sender, RoutedEventArgs e) { _accProjects = !_accProjects; ApplyAccordion(); }
+        private void AccProfiles_Click(object sender, RoutedEventArgs e) { _accProfiles = !_accProfiles; ApplyAccordion(); }
+        private void AccRecent_Click(object sender, RoutedEventArgs e) { _accRecent = !_accRecent; ApplyAccordion(); }
+        private void AccRoles_Click(object sender, RoutedEventArgs e) { _accRoles = !_accRoles; ApplyAccordion(); }
+
+        /// <summary>
+        /// Вид секций: narrow без поиска — аккордеон (заголовки со счётчиками, контент по свёртке);
+        /// wide или поиск — штатный эталон/фильтр. Состояние свёртки сессионное.
+        /// В wide ОБЯЗАТЕЛЕН откат narrow-переопределений: иначе свёрнутый аккордеон
+        /// остаётся навсегда (блокер live-перехода Narrow→Wide).
+        /// </summary>
+        private bool _accApplying;
+
+        private void ApplyAccordion()
+        {
+            if (_accApplying) return; // ребилды зовут его сами — без петли через UpdateSectionVisibility
+            _accApplying = true;
+            try { ApplyAccordionCore(); }
+            finally { _accApplying = false; }
+        }
+
+        private void ApplyAccordionCore()
+        {
+            bool narrow = _layoutMode == "narrow";
+            bool search = !string.IsNullOrEmpty(SearchBox.Text.Trim());
+            bool acc = narrow && !search;
+
+            AccProjects.Visibility = Vis(acc);
+            AccProfiles.Visibility = Vis(acc);
+            AccRecent.Visibility = Vis(acc);
+            AccRoles.Visibility = Vis(acc);
+
+            if (acc)
+            {
+                // счётчики/контекст — по текущим данным; пустая секция — серый заголовок без счётчика
+                AccProjects.Title = "PROJECTS";
+                AccProjects.Subtitle = string.IsNullOrEmpty(_vm.SelectedBrowserRoot) ? "" : RootDisplayName(_vm.SelectedBrowserRoot);
+                AccProjects.Count = ProjectFileTiles.Count;
+                AccProjects.IsEmpty = ProjectFileTiles.Count == 0;
+                AccProjects.IsExpanded = _accProjects;
+
+                AccProfiles.Title = "PROFILES";
+                AccProfiles.Subtitle = "";
+                AccProfiles.Count = ProfileTiles.Count;
+                AccProfiles.IsEmpty = ProfileTiles.Count == 0;
+                AccProfiles.IsExpanded = _accProfiles;
+
+                AccRecent.Title = "RECENT FILES";
+                AccRecent.Subtitle = "";
+                AccRecent.Count = RecentTiles.Count;
+                AccRecent.IsEmpty = RecentTiles.Count == 0;
+                AccRecent.IsExpanded = _accRecent;
+
+                AccRoles.Title = "OCIO ROLES";
+                AccRoles.Subtitle = "";
+                AccRoles.Count = RoleRows.Count;
+                AccRoles.IsEmpty = RoleRows.Count == 0;
+                AccRoles.IsExpanded = _accRoles;
+            }
+
+            if (narrow && !search)
+            {
+                // якорь режима — Applications всегда развёрнута (страховка от залипания после фильтра)
+                AppsHeader.Visibility = Visibility.Visible;
+                AppsList.Visibility = Visibility.Visible;
+                // обёртки «маркер+текст» гаснут: их место — Acc (одинокие маркеры-полоски не нужны)
+                ProjectsTitleBlock.Visibility = Visibility.Collapsed;
+                ProfilesSection.Visibility = Visibility.Collapsed;
+                RecentTitleBlock.Visibility = Visibility.Collapsed;
+                RolesHeader.Visibility = Visibility.Collapsed;
+
+                ProjectsHeader.Visibility = Vis(_accProjects);
+                RootsList.Visibility = Vis(_accProjects);
+                ProjectFilesFrame.Visibility = _accProjects && ProjectFileTiles.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                ProjectsEmpty.Visibility = _accProjects && ProjectFileTiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+                ProfilesHeader.Visibility = Vis(_accProfiles);
+                ProfilesList.Visibility = _accProfiles && ProfileTiles.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                ProfilesEmpty.Visibility = _accProfiles && ProfileTiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+                RecentHeader.Visibility = Vis(_accRecent);
+                RecentFrame.Visibility = _accRecent && RecentTiles.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                RecentEmpty.Visibility = _accRecent && RecentTiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+                RolesBody.Visibility = Vis(_accRoles);
+                return;
+            }
+
+            // wide или поиск: откат narrow-переопределений — заголовки секций возвращаются,
+            // контенту задаёт эталон (wide без поиска) либо фильтр (поиск)
+            ProjectsTitleBlock.Visibility = Visibility.Visible;
+            ProfilesSection.Visibility = Visibility.Visible;
+            RecentTitleBlock.Visibility = Visibility.Visible;
+            // роли не searchable — при поиске секция гаснет целиком (не оставляем пустой заголовок)
+            RolesHeader.Visibility = search ? Visibility.Collapsed : Visibility.Visible;
+            if (!search)
+            {
+                RestoreSectionHeaders(); // ВСЕ обёртки/колонтитулы: свёртка их гасила — вернуть
+                UpdateSectionVisibility(); // эталон по наличию данных (guard гасит рекурсию ребилдов)
+                AppsSection.Visibility = Visibility.Visible;
+                RolesSection.Visibility = Visibility.Visible;
+                RolesBody.Visibility = Visibility.Visible;
+            }
+        }
+
+        /// <summary>Полный возврат заголовков/вспомогательных строк секций из свёртки narrow:
+        /// без этого live-переход Narrow→Wide оставлял col2 без заголовка и висящие статусы.</summary>
+        private void RestoreSectionHeaders()
+        {
+            AppsHeader.Visibility = Visibility.Visible;
+            ProjectsHeader.Visibility = Visibility.Visible;
+            ProfilesHeader.Visibility = Visibility.Visible;
+            RecentHeader.Visibility = Visibility.Visible;
+            RolesHeader.Visibility = Visibility.Visible;
+            RootsList.Visibility = Visibility.Visible;
+            ProjectsTitleBlock.Visibility = Visibility.Visible;
+            ProfilesSection.Visibility = Visibility.Visible;
+            RecentTitleBlock.Visibility = Visibility.Visible;
+            // страховка на живых переходах: статус-бар и внешний скроллер не должны гаснуть
+            StatusBarCtl.Visibility = Visibility.Visible;
+            RootScroller.Visibility = Visibility.Visible;
+        }
+
+        private static Visibility Vis(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
 
         /// <summary>Фолбэк: на узком окне заметки раскрываются внутри баннера.</summary>
         public bool BannerNotesVisible => _vm.UpdateNotesVisible && !UpdatePanelVisible;
@@ -633,6 +824,8 @@ namespace FLOMASTER
                     Payload = preset
                 });
             }
+            ReapplySearchFilter(); // «перестроил → перепримени»: активный фильтр не теряем
+            ApplyAccordion(); // видимость секций — за аккордеоном: ребилд не должен раскрывать свёрнутое
         }
 
         private void RebuildProfileTiles()
@@ -655,6 +848,8 @@ namespace FLOMASTER
             ProfilesList.Visibility = _vm.Profiles.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             ProfilesEmpty.Visibility = _vm.Profiles.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
             ProfilesSection.Visibility = _vm.Profiles.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            ReapplySearchFilter(); // «перестроил → перепримени»: активный фильтр не теряем
+            ApplyAccordion(); // видимость секций — за аккордеоном: ребилд не должен раскрывать свёрнутое
         }
 
         /// <summary>Иконка пресета: родная .ico (IconPath, напр. NukeXApp.ico) либо иконка exe
@@ -757,6 +952,8 @@ namespace FLOMASTER
             }
             ProjectFilesFrame.Visibility = ProjectFileTiles.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             ProjectsEmpty.Visibility = ProjectFileTiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            ReapplySearchFilter(); // «перестроил → перепримени»: активный фильтр не теряем
+            ApplyAccordion(); // видимость секций — за аккордеоном: ребилд не должен раскрывать свёрнутое
         }
 
         /// <summary>Части имени для рендера Runs: base + акцентный _vNNN + расширение.
@@ -850,6 +1047,8 @@ namespace FLOMASTER
             RecentFrame.Visibility = RecentTiles.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             RecentSection.Visibility = RecentTiles.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             RecentEmpty.Visibility = RecentTiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            ReapplySearchFilter(); // «перестроил → перепримени»: активный фильтр не теряем
+            ApplyAccordion(); // видимость секций — за аккордеоном: ребилд не должен раскрывать свёрнутое
         }
 
         private void UpdateSectionVisibility()
@@ -1091,23 +1290,39 @@ namespace FLOMASTER
 
             if (q == "")
             {
-                // без запроса — эталонная видимость секций (по наличию данных)
+                // без запроса — эталонная видимость секций (по наличию данных) + аккордеон Narrow;
+                // Restore — заголовки могли залипнуть Collapsed от фильтра (гонка «очистка → ресайз»)
+                RestoreSectionHeaders();
                 UpdateSectionVisibility();
                 AppsSection.Visibility = Visibility.Visible;
                 RolesSection.Visibility = Visibility.Visible;
                 SearchHint.Visibility = Visibility.Visible;
+                ApplyAccordion();
                 return;
             }
 
-            // с запросом — секции без совпадений схлопываются, подсказки о настройке неуместны
+            // с запросом — секции без совпадений схлопываются ЦЕЛИКОМ: заголовки вместе с
+            // aux-строками (сорт-чипы, Clear, «+») и рамками; empty-state при поиске не показываем
             SearchHint.Visibility = Visibility.Collapsed;
-            AppsSection.Visibility = VisibleCount(AppTiles) > 0 ? Visibility.Visible : Visibility.Collapsed;
-            ProfilesSection.Visibility = VisibleCount(ProfileTiles) > 0 ? Visibility.Visible : Visibility.Collapsed;
-            ProjectsSection.Visibility = VisibleCount(ProjectFileTiles) > 0 ? Visibility.Visible : Visibility.Collapsed;
-            RecentSection.Visibility = VisibleCount(RecentTiles) > 0 ? Visibility.Visible : Visibility.Collapsed;
-            RolesSection.Visibility = Visibility.Collapsed;
+            SetSectionVisible(AppsHeader, VisibleCount(AppTiles) > 0, AppsList);
+            SetSectionVisible(ProfilesHeader, VisibleCount(ProfileTiles) > 0, ProfilesList);
+            SetSectionVisible(ProjectsHeader, VisibleCount(ProjectFileTiles) > 0, RootsList, ProjectFilesFrame);
+            SetSectionVisible(RecentHeader, VisibleCount(RecentTiles) > 0, RecentFrame);
+            AppsEmpty.Visibility = Visibility.Collapsed;
+            ProfilesEmpty.Visibility = Visibility.Collapsed;
             ProjectsEmpty.Visibility = Visibility.Collapsed;
             RecentEmpty.Visibility = Visibility.Collapsed;
+            RolesHeader.Visibility = Visibility.Collapsed;
+            RolesBody.Visibility = Visibility.Collapsed;
+            ApplyAccordion(); // при поиске — плоский вид секций (без аккордеон-заголовков)
+        }
+
+        /// <summary>Секция без совпадений гасится вся: заголовок, рамки/списки и empty-подписи.</summary>
+        private static void SetSectionVisible(UIElement header, bool visible, params UIElement[] content)
+        {
+            header.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var el in content)
+                el.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private static void ApplyTileFilter(ObservableCollection<OverlayTile> tiles, string q)
@@ -1120,10 +1335,21 @@ namespace FLOMASTER
                     : Visibility.Collapsed;
         }
 
-        private static int VisibleCount(ObservableCollection<OverlayTile> collection)
+        /// <summary>Видимые плитки — по TileVisibility (фильтр живёт в плитках, не в CollectionView).</summary>
+        private static int VisibleCount(ObservableCollection<OverlayTile> collection) =>
+            collection.Count(t => t.TileVisibility == Visibility.Visible);
+
+        /// <summary>«Перестроил → перепримени»: ребилды строк дёргают его, чтобы активный
+        /// поисковый фильтр не терялся. Guard — против петли с UpdateSectionVisibility.</summary>
+        private bool _searchReapplyLock;
+
+        private void ReapplySearchFilter()
         {
-            var view = CollectionViewSource.GetDefaultView(collection);
-            return view == null ? collection.Count : view.Cast<OverlayTile>().Count();
+            if (_searchReapplyLock) return;
+            if (SearchBox.Text.Trim().Length == 0) return; // без фильтра переприменять нечего
+            _searchReapplyLock = true;
+            try { ApplySearchFilter(SearchBox.Text.Trim()); }
+            finally { _searchReapplyLock = false; }
         }
 
         private void SearchBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
@@ -1678,6 +1904,7 @@ namespace FLOMASTER
         private void AppTile_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
             if (SearchBox.Text.Trim().Length > 0) return;
+            if (AccordionMode) return; // compact: сетка 2 в ряд + аккордеон — перестановка плиток мешает
             if (sender is not FrameworkElement { DataContext: OverlayTile tile }) return;
             _tileDragMoved = false; // прошлый драг мог не встретить Click — не глотаем будущий клик
             _rootDragChip = null;   // один драг за раз

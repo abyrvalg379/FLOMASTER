@@ -18,6 +18,14 @@ namespace FLOMASTER.Controls
     {
         public event EventHandler? SettingsRequested;
         public event EventHandler? LogRequested;
+
+        /// <summary>Горизонтальные поля содержимого бара (20 по умолчанию): в компакт-режиме
+        /// окно подгоняет их под общую кромку колонок — правый край ровный по всей длине.</summary>
+        public double HorizontalInset
+        {
+            get => BarHost.Padding.Left;
+            set => BarHost.Padding = new Thickness(value, BarHost.Padding.Top, value, BarHost.Padding.Bottom);
+        }
         public event EventHandler? TrayMinimizeRequested;
 
         private MainViewModel? _hookedVm;

@@ -7,6 +7,7 @@
         Title="FLOMASTER"
         WindowStyle="None"
         ResizeMode="CanResize"
+        MinWidth="400"
         WindowStartupLocation="Manual"
         ShowInTaskbar="False"
         Topmost="{Binding OverlayTopmost}"
@@ -331,7 +332,7 @@
         </Grid.RowDefinitions>
 
         <!-- Шапка -->
-        <Grid Grid.Row="0" Margin="36,22,12,14">
+        <Grid x:Name="HeaderBand" Grid.Row="0" Margin="36,22,12,14">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -394,8 +395,8 @@
         </Grid>
 
         <!-- Поиск слева + запущенные DCC справа (без подписи) -->
-        <Grid Grid.Row="1" Margin="36,0,36,20">
-            <Grid HorizontalAlignment="Left" MaxWidth="720" MinWidth="420">
+        <Grid x:Name="SearchBand" Grid.Row="1" Margin="36,0,36,20">
+            <Grid x:Name="SearchHost" HorizontalAlignment="Left" MaxWidth="720" MinWidth="420">
                 <TextBox x:Name="SearchBox" Height="34" FontSize="13.5" Padding="12,0"
                          Visibility="{Binding SearchEnabled, Converter={StaticResource BoolToVis}, FallbackValue=Visible}"
                          VerticalContentAlignment="Center"
@@ -439,10 +440,10 @@
         </Grid>
 
         <!-- Колонки без внешнего скролла: скроллы у колонок, рамки растягиваются до футера -->
-        <!-- внешний скролл включается в Narrow (общий стек); в Wide/Medium ползунок гасится в коде,
+        <!-- внешний скролл включается в Narrow (общий стек); в Wide ползунок гасится в коде,
              высота Grid фиксируется под вьюпорт — внутренние скроллы колонок работают как раньше -->
         <ScrollViewer x:Name="RootScroller" Grid.Row="2" VerticalScrollBarVisibility="Disabled"
-                      HorizontalScrollBarVisibility="Disabled">
+                      HorizontalScrollBarVisibility="Disabled" ScrollChanged="RootScroller_ScrollChanged">
         <Grid x:Name="ContentGrid" MaxWidth="1780" HorizontalAlignment="Center" Margin="36,0,36,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="1.25*"/>
@@ -452,7 +453,7 @@
 
             <!-- ============ КОЛОНКА 1: конфиг + приложения ============ -->
             <ScrollViewer x:Name="Col1Scroller" Grid.Column="0" VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="0,0,36,0">
+            <StackPanel x:Name="Col1Panel" Margin="0,0,36,0">
                     <Grid Margin="0,0,0,14">
                         <StackPanel Orientation="Horizontal">
                             <Rectangle Width="26" Height="3" Fill="{DynamicResource AccentBrush}"
@@ -485,7 +486,7 @@
                         <Run Text="{Binding OcioWarningsText, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}"/>
                     </TextBlock>
 
-                    <Grid Margin="0,20,0,14">
+                    <Grid x:Name="AppsHeader" Margin="0,20,0,14">
                         <StackPanel Orientation="Horizontal">
                             <Rectangle Width="26" Height="3" Fill="{DynamicResource AccentBrush}"
                                        VerticalAlignment="Center" Margin="0,0,12,0"/>
@@ -508,22 +509,60 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Button Style="{StaticResource TileButtonStyle}" Click="Tile_Click" Tag="{Binding}"
+                                <Button Click="Tile_Click" Tag="{Binding}"
                                         PreviewMouseLeftButtonDown="AppTile_PreviewMouseLeftButtonDown"
                                         AllowDrop="True" Drop="AppTile_Drop"
                                         ToolTip="{Binding Hint}"
                                         Visibility="{Binding TileVisibility}">
+                                    <Button.Style>
+                                        <!-- компакт-плитка Narrow: ужатая, в сетке 2 в ряд (якорь аккордеона) -->
+                                        <Style TargetType="Button" BasedOn="{StaticResource TileButtonStyle}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding AccordionMode, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                    <Setter Property="Height" Value="64"/>
+                                                    <Setter Property="Width" Value="NaN"/>
+                                                    <!-- зазор 10 между колонками/рядами константен; правый край
+                                                         выравнивается отрицательным марджином AppsList (см. ApplyDashboardLayout) -->
+                                                    <Setter Property="Margin" Value="0,0,10,10"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
                                     <Button.ContextMenu>
                                         <ContextMenu Opened="AppTileMenu_Opened"/>
                                     </Button.ContextMenu>
                                     <Grid>
                                         <StackPanel Orientation="Horizontal">
-                                            <Image Source="{Binding Icon}" Width="36" Height="36"
-                                                   RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
+                                            <Image Source="{Binding Icon}"
+                                                   RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center">
+                                                <Image.Style>
+                                                    <Style TargetType="Image">
+                                                        <Setter Property="Width" Value="36"/>
+                                                        <Setter Property="Height" Value="36"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding AccordionMode, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                                <Setter Property="Width" Value="30"/>
+                                                                <Setter Property="Height" Value="30"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Image.Style>
+                                            </Image>
                                             <StackPanel Margin="12,0,64,0" VerticalAlignment="Center">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="{Binding Title}" FontSize="14.5" FontWeight="SemiBold"
-                                                               TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
+                                                               TextTrimming="CharacterEllipsis">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="FontSize" Value="14.5"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding AccordionMode, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                                        <Setter Property="FontSize" Value="12.5"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
                                                     <!-- режим вшитых аргументов (NukeX nukex-флаг) — бейдж, не подпись -->
                                                     <Border CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource AccentBrush}"
                                                             Padding="5,1" Margin="8,0,0,0" VerticalAlignment="Center">
@@ -585,11 +624,14 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <Grid Grid.Row="0" Margin="0,0,0,14">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
+                <!-- аккордеон-заголовок компакт-режима (Narrow); в Wide скрыт -->
+                <controls:AccordionHeader x:Name="AccProjects" Grid.Row="0" Click="AccProjects_Click"/>
+                <Grid x:Name="ProjectsHeader" Grid.Row="1" Margin="0,0,0,14">
+                    <StackPanel x:Name="ProjectsTitleBlock" Orientation="Horizontal" VerticalAlignment="Top">
                         <Rectangle Width="26" Height="3" Fill="{DynamicResource AccentBrush}"
                                    VerticalAlignment="Center" Margin="0,0,12,0"/>
                         <TextBlock x:Name="ProjectsSection" Text="PROJECTS" Foreground="{DynamicResource TextBrush}"
@@ -631,7 +673,7 @@
                                 Click="AddRootButton_Click" ToolTip="Find project folder (browser)"/>
                     </StackPanel>
                 </Grid>
-                <ItemsControl Grid.Row="1" x:Name="RootsList" ItemsSource="{Binding RootChips}">
+                <ItemsControl Grid.Row="2" x:Name="RootsList" ItemsSource="{Binding RootChips}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <local:AnimatedWrapPanel/>
@@ -654,7 +696,7 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <!-- рамка растягивается до футера; ползунок внутри -->
-                <Border Grid.Row="2" x:Name="ProjectFilesFrame" Background="{DynamicResource PanelBrush}" CornerRadius="12"
+                <Border Grid.Row="3" x:Name="ProjectFilesFrame" Background="{DynamicResource PanelBrush}" CornerRadius="12"
                         Padding="10" Margin="0,4,0,0">
                         <ScrollViewer x:Name="ProjectFilesScroll" VerticalScrollBarVisibility="Auto">
                             <ItemsControl x:Name="ProjectFilesList" ItemsSource="{Binding ProjectFileTiles}">
@@ -705,7 +747,7 @@
                             </ItemsControl>
                         </ScrollViewer>
                     </Border>
-                <StackPanel Grid.Row="3" x:Name="ProjectsEmpty" Margin="0,4,0,0">
+                <StackPanel Grid.Row="4" x:Name="ProjectsEmpty" Margin="0,4,0,0">
                     <TextBlock Text="No project files here." Foreground="{DynamicResource DimBrush}"
                                FontSize="12" FontStyle="Italic" Margin="0,0,0,10"/>
                     <Button Content="Add project folder…" Style="{StaticResource RowButtonStyle}" Height="34"
@@ -717,11 +759,13 @@
             <!-- ============ КОЛОНКА 3: профили + recent + роли ============ -->
             <ScrollViewer x:Name="Col3Scroller" Grid.Column="2" VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <Grid Margin="0,0,0,14">
+                <!-- аккордеон-заголовки компакт-режима (Narrow); в Wide скрыты -->
+                <controls:AccordionHeader x:Name="AccProfiles" Click="AccProfiles_Click"/>
+                <Grid x:Name="ProfilesHeader" Margin="0,0,0,14">
                     <StackPanel x:Name="ProfilesSection" Orientation="Horizontal" VerticalAlignment="Top">
                         <Rectangle Width="26" Height="3" Fill="{DynamicResource AccentBrush}"
                                    VerticalAlignment="Center" Margin="0,0,12,0"/>
-                        <TextBlock Text="PROFILES" Foreground="{DynamicResource TextBrush}"
+                        <TextBlock x:Name="ProfileTitle" Text="PROFILES" Foreground="{DynamicResource TextBrush}"
                                    FontSize="14" FontWeight="SemiBold"/>
                     </StackPanel>
                     <Button Content="Save current as profile" Style="{StaticResource RowButtonStyle}" Height="30" Width="200"
@@ -767,8 +811,9 @@
                                 ToolTip="Name → application → OCIO → the profile appears here and launches in one click"/>
                     </StackPanel>
 
-                    <Grid Margin="0,22,0,14">
-                        <StackPanel Orientation="Horizontal">
+                    <controls:AccordionHeader x:Name="AccRecent" Click="AccRecent_Click"/>
+                    <Grid x:Name="RecentHeader" Margin="0,22,0,14">
+                        <StackPanel x:Name="RecentTitleBlock" Orientation="Horizontal">
                             <Rectangle Width="26" Height="3" Fill="{DynamicResource AccentBrush}"
                                        VerticalAlignment="Center" Margin="0,0,12,0"/>
                             <TextBlock x:Name="RecentSection" Text="RECENT FILES" Foreground="{DynamicResource TextBrush}"
@@ -834,12 +879,14 @@
                                 ToolTip="Open a project file in the selected app"/>
                     </StackPanel>
 
-                    <StackPanel Style="{StaticResource SectionLabelStyle}" Margin="0,22,0,14">
+                    <controls:AccordionHeader x:Name="AccRoles" Click="AccRoles_Click"/>
+                    <StackPanel x:Name="RolesHeader" Style="{StaticResource SectionLabelStyle}" Margin="0,22,0,14">
                         <Rectangle Width="26" Height="3" Fill="{DynamicResource AccentBrush}"
                                    VerticalAlignment="Center" Margin="0,0,12,0"/>
                         <TextBlock x:Name="RolesSection" Text="OCIO ROLES" Foreground="{DynamicResource TextBrush}"
                                    FontSize="14" FontWeight="SemiBold"/>
                     </StackPanel>
+                    <StackPanel x:Name="RolesBody">
                     <ItemsControl x:Name="RolesList" ItemsSource="{Binding RoleRows}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
@@ -858,6 +905,7 @@
                                Visibility="{Binding NoOcioActive, Converter={StaticResource BoolToVis}}"/>
                     <Button Content="Reset roles to config" Style="{StaticResource RowButtonStyle}" Height="34"
                             Command="{Binding ResetRolesCommand}"/>
+                    </StackPanel>
                 </StackPanel>
             </ScrollViewer>
         </Grid>

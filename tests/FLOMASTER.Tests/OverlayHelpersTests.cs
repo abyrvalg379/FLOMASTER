@@ -47,35 +47,29 @@ namespace FLOMASTER.Tests
         [Fact]
         public void ComputeLayoutMode_Thresholds()
         {
+            // два режима: wide >= 1100 / narrow < 1100 (Medium убран)
             Assert.Equal("wide", UiHelper.ComputeLayoutMode(1920));
-            Assert.Equal("medium", UiHelper.ComputeLayoutMode(1000));
+            Assert.Equal("wide", UiHelper.ComputeLayoutMode(1100));
+            Assert.Equal("narrow", UiHelper.ComputeLayoutMode(1099));
             Assert.Equal("narrow", UiHelper.ComputeLayoutMode(600));
         }
 
         [Fact]
         public void ComputeLayoutMode_Hysteresis_NoJitterOnBorder()
         {
-            // вблизи порога wide/medium (1250) режим держится, пока не ушли за ±20
-            Assert.Equal("wide", UiHelper.ComputeLayoutMode(1235, "wide"));   // < 1250, но внутри полосы
-            Assert.Equal("medium", UiHelper.ComputeLayoutMode(1225, "wide")); // уже за нижней границей
-            Assert.Equal("medium", UiHelper.ComputeLayoutMode(1265, "medium")); // ещё не дотянули до верхней
-            Assert.Equal("wide", UiHelper.ComputeLayoutMode(1275, "medium"));   // за верхней границей
-
-            // порог medium/narrow (820)
-            Assert.Equal("medium", UiHelper.ComputeLayoutMode(810, "medium"));
-            Assert.Equal("narrow", UiHelper.ComputeLayoutMode(795, "medium"));
-            Assert.Equal("narrow", UiHelper.ComputeLayoutMode(835, "narrow"));  // внутри полосы
-            Assert.Equal("medium", UiHelper.ComputeLayoutMode(845, "narrow"));   // за верхней границей
+            // порог 1100: в полосе ±20 режим держится, за ней — переключается сразу
+            Assert.Equal("wide", UiHelper.ComputeLayoutMode(1085, "wide"));     // < 1100, но внутри полосы
+            Assert.Equal("narrow", UiHelper.ComputeLayoutMode(1075, "wide"));   // за нижней границей
+            Assert.Equal("narrow", UiHelper.ComputeLayoutMode(1115, "narrow")); // внутри полосы — держим
+            Assert.Equal("wide", UiHelper.ComputeLayoutMode(1125, "narrow"));   // за верхней границей
         }
 
         [Fact]
-        public void ComputeLayoutMode_SkipsMiddleMode_OnHugeResize()
+        public void ComputeLayoutMode_SwitchesImmediately_FarFromBorder()
         {
-            // maximize/свёртка перескакивают промежуточный режим за один вызов (блокер live-возврата)
+            // резкий драг/максимизация — цель сразу по порогу, без застревания
+            Assert.Equal("narrow", UiHelper.ComputeLayoutMode(465, "wide"));
             Assert.Equal("wide", UiHelper.ComputeLayoutMode(2560, "narrow"));
-            Assert.Equal("narrow", UiHelper.ComputeLayoutMode(480, "wide"));
-            Assert.Equal("wide", UiHelper.ComputeLayoutMode(2560, "medium"));
-            Assert.Equal("narrow", UiHelper.ComputeLayoutMode(465, "medium"));
         }
     }
 }

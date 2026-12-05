@@ -72,28 +72,16 @@ namespace FLOMASTER.Services
         }
 
         /// <summary>
-        /// Режим раскладки дашборда по ширине окна: wide (3 колонки) / medium (2 + нижняя зона) /
-        /// narrow (вертикальный стек). Цель выбирается сразу по порогам (перескок wide↔narrow
-        /// за один вызов — maximize/свёртка не должны застревать на промежуточном режиме);
-        /// гистерезис ±hysteresis только УДЕРЖИВАЕТ текущий режим в полосе вокруг границы.
+        /// Режим раскладки дашборда по ширине окна: wide (3 колонки, >= 1100) / narrow
+        /// (компакт-аккордеон). Цель выбирается сразу по порогу за один вызов;
+        /// гистерезис ±hysteresis только УДЕРЖИВАЕТ текущий режим в полосе у границы.
         /// </summary>
         public static string ComputeLayoutMode(double width, string? current = null, double hysteresis = 20)
         {
-            const double wideMin = 1250, narrowMax = 820;
-            string direct = width >= wideMin ? "wide" : width >= narrowMax ? "medium" : "narrow";
+            const double wideMin = 1100;
+            string direct = width >= wideMin ? "wide" : "narrow";
             if (string.IsNullOrEmpty(current) || current == direct) return direct;
-
-            // полосы неопределённости вокруг границ; перескок wide↔narrow удерживаем
-            // в полосе ЛЮБОЙ границы — иначе резкий драг/максимизация дёргали бы режим
-            bool nearWideMedium = Math.Abs(width - wideMin) <= hysteresis;
-            bool nearMediumNarrow = Math.Abs(width - narrowMax) <= hysteresis;
-            bool skip = (current == "wide" && direct == "narrow") || (current == "narrow" && direct == "wide");
-            bool holding = skip
-                ? nearWideMedium || nearMediumNarrow
-                : (current == "wide" && nearWideMedium)
-                  || (current == "narrow" && nearMediumNarrow)
-                  || (current == "medium" && (nearWideMedium || nearMediumNarrow));
-            return holding ? current : direct;
+            return Math.Abs(width - wideMin) <= hysteresis ? current : direct;
         }
 
         /// <summary>История поиска: дедуп без учёта регистра, свежий сверху, cap. Мутирует список.</summary>
