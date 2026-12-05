@@ -38,7 +38,7 @@ html{scrollbar-color:var(--border) transparent}
 body{
   font:14px/1.5 var(--ui);
   color:var(--text);
-  background:var(--bg);
+  background:var(--panel);
   -webkit-font-smoothing:antialiased;
   min-height:100dvh;
   display:flex;
@@ -53,14 +53,11 @@ input{font:inherit;color:inherit}
 ::-webkit-scrollbar-track{background:transparent}
 
 /* ---------- каркас окна ---------- */
+/* full-bleed: дашборд занимает всё окно приложения, без «окна в окне» */
 .window{
-  max-width:1560px;width:100%;margin:24px auto;flex:1;
+  width:100%;flex:1;min-height:100dvh;
   display:flex;flex-direction:column;
   background:var(--panel);
-  border:1px solid var(--border);
-  border-radius:var(--radius);
-  overflow:hidden;
-  box-shadow:0 24px 64px oklch(0 0 0 / .45);
 }
 
 /* шапка */
@@ -306,7 +303,6 @@ input{font:inherit;color:inherit}
 }
 @media (max-width:900px){
   .board{grid-template-columns:1fr}
-  .window{margin:0;border-radius:0;border-left:none;border-right:none}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
