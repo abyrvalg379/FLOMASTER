@@ -18,6 +18,7 @@ FLOMASTER smoke test (gate-скрипт, по образцу STUKACH smoke).
       (FLOMASTER_CS/ocio не в git — исторически протухает, отсюда отдельный чек)
   13 Версии exe: publish == out == Program Files == csproj
   14 Релизный zip: размер вменяемый, содержит exe и канонический конфиг, без вложенных zip
+  14b publish: dashboard\index.html лежит папкой рядом с exe (WebView2-дашборд)
   15 Гигиена: нет файла `dist` в корне репо, .gitignore держит голый `dist`
   20 Юнит-тесты: dotnet test (OcioService + ConfigStore)
   21 CLI: --list-profiles exit 0, негативный --launch exit 2
@@ -347,6 +348,14 @@ else:
             problems.append("нет ocio/config.ocio")
     record("14 Релизный zip", "FAIL" if problems else "PASS",
            "; ".join(problems) if problems else f"{zp.name}, {size / 2**20:.0f} МБ, конфиг канонический")
+
+# 14b: HTML-дашборд едет папкой РЯДОМ с exe (single-file его не несёт) — WebView2 читает с диска
+dash_index = PUBLISH / "dashboard" / "index.html"
+if dash_index.is_file():
+    record("14b publish: dashboard\\index.html рядом с exe", "PASS", str(dash_index))
+else:
+    record("14b publish: dashboard\\index.html рядом с exe", "FAIL",
+           "нет publish\\dashboard\\index.html — Content-группа не отработала (см. FLOMASTER.csproj)")
 
 # ------------------------------------------------------------------ Гигиена
 

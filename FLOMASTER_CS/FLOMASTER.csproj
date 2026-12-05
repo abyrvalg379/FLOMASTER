@@ -23,4 +23,10 @@
     <Resource Include="Resources\DccEnLayout.exe" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- HTML-дашборд (WebView2) едет ПАПКОЙ рядом с exe: single-file бандл его не несёт,
+         хост читает файлы с диска через виртуальный хост (см. DashboardWindow) -->
+    <Content Include="dashboard\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
