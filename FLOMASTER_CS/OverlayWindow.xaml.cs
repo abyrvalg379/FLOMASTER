@@ -53,6 +53,18 @@ namespace FLOMASTER
             /// <summary>Закреплён ли файл (строки Projects): булавка подсвечена акцентом.</summary>
             public bool IsPinned { get; set; }
 
+            /// <summary>Мета строки Projects («12.4 MB · 03.12»); пусто — файла нет или мета выключена.</summary>
+            public string Meta { get; set; } = "";
+
+            /// <summary>Имя файла без хвоста версии (Run до _vNNN); при выкл подсветки — имя целиком.</summary>
+            public string NameHead { get; set; } = "";
+
+            /// <summary>Хвост _vNNN акцентом (Run); пусто — версии нет или подсветка выключена.</summary>
+            public string NameVersion { get; set; } = "";
+
+            /// <summary>Расширение файла (Run после хвоста версии).</summary>
+            public string NameExt { get; set; } = "";
+
             /// <summary>Чип-группа запущенных инстансов («NukeX ×3»): клик раскрывает.</summary>
             public bool IsGroupHeader { get; set; }
 
@@ -184,14 +196,23 @@ namespace FLOMASTER
                 else if (e.PropertyName == nameof(MainViewModel.EnLayoutEnabled)) Raise(nameof(EnLayoutEnabled));
                 else if (e.PropertyName == nameof(MainViewModel.SearchEnabled)) Raise(nameof(SearchEnabled));
                 else if (e.PropertyName == nameof(MainViewModel.SelectedOcio)) UpdateConfigChip(); // выбор мог смениться вне чипа (профиль, старт)
+                else if (e.PropertyName is nameof(MainViewModel.ProjectFileDetailsEnabled)
+                    or nameof(MainViewModel.HighlightFileVersionEnabled))
+                {
+                    // мета/подсветка — без пересоздания окна, строки перестраиваются на месте
+                    RebuildProjectFiles();
+                    RebuildRecentTiles();
+                }
+                else if (e.PropertyName == nameof(MainViewModel.AdaptiveLayoutEnabled)) ApplyDashboardLayout();
             };
 
             PositionOnOwnerScreen();
             LocationChanged += (_, _) => SnapToMonitorIfChanged();
             StateChanged += (_, _) => { if (WindowState == WindowState.Normal) ApplyScreenBounds(); };
-            // ширина свободной полосы под панель обновления зависит от фактического размера окна
-            SizeChanged += (_, _) => ComputeUpdatePanelLayout();
-            Loaded += (_, _) => ComputeUpdatePanelLayout();
+            // ширина свободной полосы под панель обновления зависит от фактического размера окна;
+            // там же — перестройка колонок по ширине (адаптив, APPEARANCE)
+            SizeChanged += (_, _) => { ComputeUpdatePanelLayout(); ApplyDashboardLayout(); };
+            Loaded += (_, _) => { ComputeUpdatePanelLayout(); ApplyDashboardLayout(); };
             // панель обновления — член семьи шторок: появление с анимацией (биндинг видимости не трогаем)
             UpdatePanel.IsVisibleChanged += (_, e) =>
             {
@@ -307,6 +328,95 @@ namespace FLOMASTER
         /// <summary>Панель: заметки открыты, апдейт активен и полоса достаточна —
         /// иначе панель налезла бы на колонки (узкое окно = фолбэк в баннер).</summary>
         public bool UpdatePanelVisible => _vm.UpdateNotesVisible && _vm.UpdateActive && _stripWidth >= 260;
+
+        // ---- Адаптивная раскладка колонок: 3 → 2 → 1 по ширине окна ----
+
+        private string _layoutMode = "";
+
+        /// <summary>Перестройка колонок по ширине: wide (3) / medium (2 + нижняя зона) / narrow (стек).
+        /// Высота Grid и MaxHeight зависят от фактического размера — обновляются каждый вызов.</summary>
+        private void ApplyDashboardLayout()
+        {
+            var mode = _vm.AdaptiveLayoutEnabled
+                ? UiHelper.ComputeLayoutMode(ActualWidth, _layoutMode)
+                : "wide";
+            if (mode != _layoutMode)
+            {
+                _layoutMode = mode;
+                ApplyLayoutStructure(mode);
+            }
+
+            var narrow = mode == "narrow";
+            var medium = mode == "medium";
+            // внешний скролл — только общий стек; в wide/medium ползунок гасим, иначе он
+            // перекрывает resize-грип и живёт поверх колонок с их собственными скроллами
+            RootScroller.VerticalScrollBarVisibility = narrow ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+            // Grid внутри ScrollViewer измеряется в бесконечность — фиксируем высоту под вьюпорт,
+            // иначе внутренние скроллы колонок перестанут появляться (контент вытянется целиком)
+            ContentGrid.Height = narrow ? double.NaN : RootScroller.ActualHeight;
+
+            // капы контента: в narrow стек общий, в medium нижняя зона не должна съедать верх
+            // (RecentFrame 460px + профили + роли в Auto-строке сжимали колонки до обрубка)
+            var cap = narrow ? Math.Max(240, ActualHeight * 0.4) : double.PositiveInfinity;    // ~40% окна
+            var capLower = medium ? Math.Max(240, ActualHeight * 0.45) : cap;                   // нижняя зона medium
+            Col1Scroller.MaxHeight = cap;
+            Col3Scroller.MaxHeight = capLower;
+            ProjectFilesFrame.MaxHeight = cap;
+            Col2Wrap.RowDefinitions[2].Height = narrow ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
+
+            // в narrow есть общий ползунок — внутренние прячем, чтобы не стояли рядом парами
+            // (скролл колесом/тачем у внутренних остаётся)
+            var innerBar = narrow ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Auto;
+            Col1Scroller.VerticalScrollBarVisibility = innerBar;
+            Col3Scroller.VerticalScrollBarVisibility = innerBar;
+            ProjectFilesScroll.VerticalScrollBarVisibility = innerBar;
+            RecentScroll.VerticalScrollBarVisibility = innerBar;
+        }
+
+        private void ApplyLayoutStructure(string mode)
+        {
+            ContentGrid.ColumnDefinitions.Clear();
+            ContentGrid.RowDefinitions.Clear();
+            switch (mode)
+            {
+                case "medium":
+                    // слева конфиг+приложения, справа проекты; профили+recent+роли — нижней зоной
+                    ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.25, GridUnitType.Star) });
+                    ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    ContentGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+                    ContentGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    Place(Col1Scroller, 0, 0, 1);
+                    Place(Col2Wrap, 1, 0, 1);
+                    Place(Col3Scroller, 0, 1, 2);
+                    break;
+                case "narrow":
+                    // вертикальный стек: конфиг+приложения → проекты → профили+recent+роли
+                    ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    ContentGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    ContentGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    ContentGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    Place(Col1Scroller, 0, 0, 1);
+                    Place(Col2Wrap, 0, 1, 1);
+                    Place(Col3Scroller, 0, 2, 1);
+                    break;
+                default: // wide: текущий вид — 3 колонки
+                    ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.25, GridUnitType.Star) });
+                    ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    ContentGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+                    Place(Col1Scroller, 0, 0, 1);
+                    Place(Col2Wrap, 1, 0, 1);
+                    Place(Col3Scroller, 2, 0, 1);
+                    break;
+            }
+        }
+
+        private static void Place(FrameworkElement el, int column, int row, int columnSpan)
+        {
+            Grid.SetColumn(el, column);
+            Grid.SetRow(el, row);
+            Grid.SetColumnSpan(el, columnSpan);
+        }
 
         /// <summary>Фолбэк: на узком окне заметки раскрываются внутри баннера.</summary>
         public bool BannerNotesVisible => _vm.UpdateNotesVisible && !UpdatePanelVisible;
@@ -632,7 +742,7 @@ namespace FLOMASTER
             foreach (var f in UiHelper.PinnedFirst(_vm.GetProjectFiles(root), _vm.PinnedProjectFiles))
             {
                 var pinned = _vm.PinnedProjectFiles.Contains(f);
-                ProjectFileTiles.Add(new OverlayTile
+                var tile = new OverlayTile
                 {
                     Title = Path.GetFileName(f),
                     FullPath = f,
@@ -640,10 +750,42 @@ namespace FLOMASTER
                     Badge = Path.GetExtension(f).TrimStart('.').ToLowerInvariant(),
                     IsPinned = pinned,
                     Payload = f
-                });
+                };
+                FillNameParts(tile, f);
+                tile.Meta = _vm.ProjectFileDetailsEnabled ? BuildFileMeta(f) : "";
+                ProjectFileTiles.Add(tile);
             }
             ProjectFilesFrame.Visibility = ProjectFileTiles.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             ProjectsEmpty.Visibility = ProjectFileTiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>Части имени для рендера Runs: base + акцентный _vNNN + расширение.
+        /// Подсветка выключена — имя целиком одним Run'ом, без хвоста.</summary>
+        private void FillNameParts(OverlayTile tile, string path)
+        {
+            var name = Path.GetFileName(path);
+            if (!_vm.HighlightFileVersionEnabled)
+            {
+                tile.NameHead = name;
+                tile.NameVersion = "";
+                tile.NameExt = "";
+                return;
+            }
+            var (head, version) = UiHelper.SplitVersionSuffix(name);
+            tile.NameHead = head;
+            tile.NameVersion = version;
+            tile.NameExt = Path.GetExtension(name);
+        }
+
+        /// <summary>Мета строки Projects («12.4 MB · 03.12»); файла нет — пусто, без исключений.</summary>
+        private static string BuildFileMeta(string path)
+        {
+            try
+            {
+                var fi = new FileInfo(path);
+                return !fi.Exists ? "" : $"{UiHelper.FormatSize(fi.Length)} · {UiHelper.FileDateLabel(fi.LastWriteTime)}";
+            }
+            catch { return ""; }
         }
 
         // ---- Сортировка проектов: A–Z / Date / Apps ----
@@ -692,7 +834,7 @@ namespace FLOMASTER
                 var file = entry.Path;
                 var root = _vm.ProjectRoots.FirstOrDefault(r =>
                     file.StartsWith(r, StringComparison.OrdinalIgnoreCase));
-                RecentTiles.Add(new OverlayTile
+                var tile = new OverlayTile
                 {
                     Title = Path.GetFileName(file),
                     FullPath = file,
@@ -701,7 +843,9 @@ namespace FLOMASTER
                     TimeLabel = UiHelper.TimeLabel(entry.LastOpened),
                     ProjectDot = root == null ? null : UiHelper.RootBrush(root),
                     Payload = file
-                });
+                };
+                FillNameParts(tile, file);
+                RecentTiles.Add(tile);
             }
             RecentFrame.Visibility = RecentTiles.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             RecentSection.Visibility = RecentTiles.Count == 0 ? Visibility.Collapsed : Visibility.Visible;

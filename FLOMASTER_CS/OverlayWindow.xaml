@@ -439,7 +439,11 @@
         </Grid>
 
         <!-- Колонки без внешнего скролла: скроллы у колонок, рамки растягиваются до футера -->
-        <Grid Grid.Row="2" MaxWidth="1780" HorizontalAlignment="Center" Margin="36,0,36,12">
+        <!-- внешний скролл включается в Narrow (общий стек); в Wide/Medium ползунок гасится в коде,
+             высота Grid фиксируется под вьюпорт — внутренние скроллы колонок работают как раньше -->
+        <ScrollViewer x:Name="RootScroller" Grid.Row="2" VerticalScrollBarVisibility="Disabled"
+                      HorizontalScrollBarVisibility="Disabled">
+        <Grid x:Name="ContentGrid" MaxWidth="1780" HorizontalAlignment="Center" Margin="36,0,36,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="1.25*"/>
                 <ColumnDefinition Width="1*"/>
@@ -447,7 +451,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- ============ КОЛОНКА 1: конфиг + приложения ============ -->
-            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer x:Name="Col1Scroller" Grid.Column="0" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="0,0,36,0">
                     <Grid Margin="0,0,0,14">
                         <StackPanel Orientation="Horizontal">
@@ -577,7 +581,7 @@
             </ScrollViewer>
 
             <!-- ============ КОЛОНКА 2: проекты, рамка — до нижней границы ============ -->
-            <Grid Grid.Column="1" Margin="0,0,36,0">
+            <Grid x:Name="Col2Wrap" Grid.Column="1" Margin="0,0,36,0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
@@ -652,7 +656,7 @@
                 <!-- рамка растягивается до футера; ползунок внутри -->
                 <Border Grid.Row="2" x:Name="ProjectFilesFrame" Background="{DynamicResource PanelBrush}" CornerRadius="12"
                         Padding="10" Margin="0,4,0,0">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ScrollViewer x:Name="ProjectFilesScroll" VerticalScrollBarVisibility="Auto">
                             <ItemsControl x:Name="ProjectFilesList" ItemsSource="{Binding ProjectFileTiles}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
@@ -665,6 +669,7 @@
                                                     <ColumnDefinition Width="*"/>
                                                     <ColumnDefinition Width="Auto"/>
                                                     <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
                                                 </Grid.ColumnDefinitions>
                                                 <!-- тип файла: пилюля с расширением (текстовый префикс-дубль убран) -->
                                                 <Border Grid.Column="0" CornerRadius="4" BorderThickness="1"
@@ -673,14 +678,21 @@
                                                     <TextBlock Text="{Binding Badge}" FontSize="9.5" FontFamily="Consolas"
                                                                Foreground="{DynamicResource DimBrush}"/>
                                                 </Border>
-                                                <!-- имя целиком, без многоточия: перенос при длинном имени -->
-                                                <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="12"
-                                                           FontFamily="Consolas" TextWrapping="Wrap"/>
-                                                <TextBlock Grid.Column="2" Text="&#xE718;" FontFamily="Segoe MDL2 Assets" FontSize="11"
+                                                <!-- имя целиком, без многоточия: перенос при длинном имени;
+                                                     хвост _vNNN — акцентом (подсветка версии, APPEARANCE) -->
+                                                <TextBlock Grid.Column="1" FontSize="12"
+                                                           FontFamily="Consolas" TextWrapping="Wrap">
+                                                    <Run Text="{Binding NameHead}"/><Run Text="{Binding NameVersion}" Foreground="{DynamicResource AccentBrush}"/><Run Text="{Binding NameExt}"/>
+                                                </TextBlock>
+                                                <!-- мета размер·дата (APPEARANCE): dim, nowrap, прижата вправо -->
+                                                <TextBlock Grid.Column="2" Text="{Binding Meta}" FontSize="10.5" FontFamily="Consolas"
+                                                           Foreground="{DynamicResource DimBrush}" VerticalAlignment="Center"
+                                                           TextWrapping="NoWrap" Margin="12,0,0,0"/>
+                                                <TextBlock Grid.Column="3" Text="&#xE718;" FontFamily="Segoe MDL2 Assets" FontSize="11"
                                                            Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"
                                                            Margin="10,0,10,0" Visibility="{Binding IsPinned, Converter={StaticResource BoolToVis}}"
                                                            ToolTip="Pinned"/>
-                                                <Button Grid.Column="3" Content="&#xE718;" FontFamily="Segoe MDL2 Assets" FontSize="11"
+                                                <Button Grid.Column="4" Content="&#xE718;" FontFamily="Segoe MDL2 Assets" FontSize="11"
                                                         Style="{StaticResource MiniButtonStyle}" Width="26" Height="22" Padding="0"
                                                         Foreground="{DynamicResource DimBrush}" Margin="0,0,4,0"
                                                         Command="{Binding DataContext.TogglePinProjectFileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -703,7 +715,7 @@
             </Grid>
 
             <!-- ============ КОЛОНКА 3: профили + recent + роли ============ -->
-            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer x:Name="Col3Scroller" Grid.Column="2" VerticalScrollBarVisibility="Auto">
             <StackPanel>
                 <Grid Margin="0,0,0,14">
                     <StackPanel x:Name="ProfilesSection" Orientation="Horizontal" VerticalAlignment="Top">
@@ -769,7 +781,7 @@
                     <!-- рамка с ползунком: как в PROJECTS -->
                     <Border x:Name="RecentFrame" Background="{DynamicResource PanelBrush}" CornerRadius="12"
                             Padding="10" Margin="0,4,0,0" Height="460">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ScrollViewer x:Name="RecentScroll" VerticalScrollBarVisibility="Auto">
                             <ItemsControl x:Name="RecentList" ItemsSource="{Binding RecentTiles}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
@@ -798,9 +810,12 @@
                                                     <TextBlock Text="{Binding Badge}" FontSize="9.5" FontFamily="Consolas"
                                                                Foreground="{DynamicResource DimBrush}"/>
                                                 </Border>
-                                                <TextBlock Grid.Column="2" Text="{Binding Title}" FontSize="12"
+                                                <!-- имя с акцентным хвостом _vNNN (подсветка версии, APPEARANCE) -->
+                                                <TextBlock Grid.Column="2" FontSize="12"
                                                            FontFamily="Consolas" TextTrimming="CharacterEllipsis"
-                                                           VerticalAlignment="Center"/>
+                                                           VerticalAlignment="Center">
+                                                    <Run Text="{Binding NameHead}"/><Run Text="{Binding NameVersion}" Foreground="{DynamicResource AccentBrush}"/><Run Text="{Binding NameExt}"/>
+                                                </TextBlock>
                                                 <TextBlock Grid.Column="3" Text="{Binding TimeLabel}" FontSize="10.5"
                                                            Foreground="{DynamicResource DimBrush}"
                                                            VerticalAlignment="Center" Margin="24,0,0,0"/>
@@ -846,6 +861,7 @@
                 </StackPanel>
             </ScrollViewer>
         </Grid>
+        </ScrollViewer>
 
         <!-- Лог-шторка: лежит поверх низа колонок, лейаут не дёргает -->
         <Border x:Name="LogDrawer" Grid.Row="2" VerticalAlignment="Bottom" Height="240" Margin="36,0,36,8"

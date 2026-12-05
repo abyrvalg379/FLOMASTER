@@ -316,6 +316,16 @@
                         <TextBlock Text="ANIMATION" Style="{StaticResource DlgHeader}"/>
                         <CheckBox Style="{StaticResource DlgCheck}" Content="Launcher animation" IsChecked="{Binding AnimationEnabled}"
                                   ToolTip="Height animation of the small launcher window"/>
+                        <TextBlock Text="DASHBOARD DETAILS" Style="{StaticResource DlgHeader}"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="Project file details"
+                                  IsChecked="{Binding ProjectFileDetailsEnabled}"
+                                  ToolTip="Size and date in project file rows"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="Highlight file version"
+                                  IsChecked="{Binding HighlightFileVersionEnabled}"
+                                  ToolTip="Accent the _vNNN suffix in file names (Projects and Recent)"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="Adaptive dashboard layout"
+                                  IsChecked="{Binding AdaptiveLayoutEnabled}"
+                                  ToolTip="Columns reflow 3 → 2 → 1 with window width"/>
                         <TextBlock Text="DASHBOARD" Style="{StaticResource DlgHeader}"/>
                         <CheckBox Style="{StaticResource DlgCheck}" Content="HTML dashboard (beta)" IsChecked="{Binding DashboardHtmlEnabled}"
                                   ToolTip="WebView2 dashboard; Classic stays available as fallback"/>

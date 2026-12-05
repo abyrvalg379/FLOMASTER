@@ -381,6 +381,27 @@ namespace FLOMASTER.ViewModels
             set { _config.DashboardHtmlEnabled = value; _store.Save(_config); OnPropertyChanged(); }
         }
 
+        /// <summary>Мета размер/дата в строках Projects (APPEARANCE).</summary>
+        public bool ProjectFileDetailsEnabled
+        {
+            get => _config.ProjectFileDetailsEnabled;
+            set { _config.ProjectFileDetailsEnabled = value; _store.Save(_config); OnPropertyChanged(); }
+        }
+
+        /// <summary>Акцентная подсветка _vNNN в именах Projects/Recent (APPEARANCE).</summary>
+        public bool HighlightFileVersionEnabled
+        {
+            get => _config.HighlightFileVersionEnabled;
+            set { _config.HighlightFileVersionEnabled = value; _store.Save(_config); OnPropertyChanged(); }
+        }
+
+        /// <summary>Адаптивная раскладка колонок дашборда (APPEARANCE); false — всегда 3 колонки.</summary>
+        public bool AdaptiveLayoutEnabled
+        {
+            get => _config.AdaptiveLayoutEnabled;
+            set { _config.AdaptiveLayoutEnabled = value; _store.Save(_config); OnPropertyChanged(); }
+        }
+
         /// <summary>Масштаб интерфейса (1.0/1.25/1.5): окна применяют LayoutTransform при изменении.</summary>
         public double UiScale
         {

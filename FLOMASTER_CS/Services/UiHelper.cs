@@ -35,6 +35,67 @@ namespace FLOMASTER.Services
             return t.Date == DateTime.Today ? t.ToString("HH:mm") : t.ToString("dd.MM.yy");
         }
 
+        /// <summary>Дата файла для меты Projects: dd.MM текущий год, dd.MM.yy прошлых (рядом с TimeLabel).</summary>
+        public static string FileDateLabel(DateTime t)
+        {
+            if (t == DateTime.MinValue) return "";
+            return t.Year == DateTime.Today.Year ? t.ToString("dd.MM") : t.ToString("dd.MM.yy");
+        }
+
+        /// <summary>Размер файла для меты Projects: B/KB/MB/GB, 1 знак после запятой для MB+.
+        /// Разделитель — точка (как в концепте), инвариантно от локали.</summary>
+        public static string FormatSize(long bytes)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            if (bytes < 1024) return $"{bytes} B";
+            double kb = bytes / 1024.0;
+            if (kb < 1024) return $"{kb.ToString("0", inv)} KB";
+            double mb = kb / 1024.0;
+            return mb < 1024
+                ? $"{mb.ToString("0.0", inv)} MB"
+                : $"{(mb / 1024.0).ToString("0.0", inv)} GB";
+        }
+
+        /// <summary>
+        /// Хвост версии _vNNN непосредственно перед расширением (case-insensitive):
+        /// (base, versionSuffix) = («scene», «_v003») для scene_v003.blend; суффикс пуст — версии нет.
+        /// Расширение в разбор не входит — оно идёт после суффикса и рендерится отдельным Run.
+        /// </summary>
+        public static (string BaseName, string VersionSuffix) SplitVersionSuffix(string fileName)
+        {
+            var name = System.IO.Path.GetFileName(fileName ?? "");
+            var dot = name.LastIndexOf('.');
+            var stem = dot > 0 ? name[..dot] : name;
+            var m = System.Text.RegularExpressions.Regex.Match(stem, @"_v\d+$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return m.Success ? (stem[..m.Index], stem[m.Index..]) : (stem, "");
+        }
+
+        /// <summary>
+        /// Режим раскладки дашборда по ширине окна: wide (3 колонки) / medium (2 + нижняя зона) /
+        /// narrow (вертикальный стек). Цель выбирается сразу по порогам (перескок wide↔narrow
+        /// за один вызов — maximize/свёртка не должны застревать на промежуточном режиме);
+        /// гистерезис ±hysteresis только УДЕРЖИВАЕТ текущий режим в полосе вокруг границы.
+        /// </summary>
+        public static string ComputeLayoutMode(double width, string? current = null, double hysteresis = 20)
+        {
+            const double wideMin = 1250, narrowMax = 820;
+            string direct = width >= wideMin ? "wide" : width >= narrowMax ? "medium" : "narrow";
+            if (string.IsNullOrEmpty(current) || current == direct) return direct;
+
+            // полосы неопределённости вокруг границ; перескок wide↔narrow удерживаем
+            // в полосе ЛЮБОЙ границы — иначе резкий драг/максимизация дёргали бы режим
+            bool nearWideMedium = Math.Abs(width - wideMin) <= hysteresis;
+            bool nearMediumNarrow = Math.Abs(width - narrowMax) <= hysteresis;
+            bool skip = (current == "wide" && direct == "narrow") || (current == "narrow" && direct == "wide");
+            bool holding = skip
+                ? nearWideMedium || nearMediumNarrow
+                : (current == "wide" && nearWideMedium)
+                  || (current == "narrow" && nearMediumNarrow)
+                  || (current == "medium" && (nearWideMedium || nearMediumNarrow));
+            return holding ? current : direct;
+        }
+
         /// <summary>История поиска: дедуп без учёта регистра, свежий сверху, cap. Мутирует список.</summary>
         public static void PushSearchHistory(List<string> history, string query, int cap = 10)
         {

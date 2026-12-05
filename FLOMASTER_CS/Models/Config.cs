@@ -103,6 +103,15 @@ namespace FLOMASTER.Models
         /// <summary>Дашборд на WebView2 (HTML, beta): false — классический OverlayWindow (fallback).</summary>
         public bool DashboardHtmlEnabled { get; set; } = false;
 
+        /// <summary>Мета размер/дата в строках Projects дашборда.</summary>
+        public bool ProjectFileDetailsEnabled { get; set; } = true;
+
+        /// <summary>Акцентная подсветка хвоста версии _vNNN в именах Projects/Recent.</summary>
+        public bool HighlightFileVersionEnabled { get; set; } = true;
+
+        /// <summary>Адаптивная раскладка колонок дашборда (false — всегда 3 колонки).</summary>
+        public bool AdaptiveLayoutEnabled { get; set; } = true;
+
         /// <summary>Версия, которую юзер решил пропустить («v2.7.0»): баннер на неё не реагирует.</summary>
         public string SkipVersion { get; set; } = "";
 
