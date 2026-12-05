@@ -99,6 +99,7 @@ input{font:inherit;color:inherit}
 
 /* тулбар: поиск + конфиг */
 .toolbar{
+  position:relative;   /* якорь для config-menu: без него absolute прыгает в низ страницы */
   display:flex;gap:10px;align-items:center;flex-wrap:wrap;
   padding:14px var(--page-x);border-bottom:1px solid var(--border);
   background:var(--bg);
