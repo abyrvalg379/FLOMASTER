@@ -96,8 +96,9 @@ namespace FLOMASTER.Dashboard
                             case "dragStart":
                                 // JS шлёт на mousedown titlebar. DragMove под WebView2 не срабатывает
                                 // (захват ввода у браузерного контрола) — отдаём клик заголовку Win32,
-                                // системный drag делает сам; гард нажатой кнопки оставлен
-                                if (Mouse.LeftButton != MouseButtonState.Pressed) break;
+                                // системный drag делает сам. Состояние кнопки — тоже Win32: WPF видит
+                                // всегда Released, ввод захвачен дочерним Chromium-окном
+                                if ((GetAsyncKeyState(0x01 /*VK_LBUTTON*/) & 0x8000) == 0) break;
                                 ReleaseCapture();
                                 SendMessage(new System.Windows.Interop.WindowInteropHelper(this).Handle,
                                     WmNclButtonDown, (IntPtr)HtCaption, IntPtr.Zero);
@@ -137,6 +138,8 @@ namespace FLOMASTER.Dashboard
         // ---- Win32: перетаскивание безрамочного окна (WM_NCLBUTTONDOWN по заголовку) ----
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern bool ReleaseCapture();
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern short GetAsyncKeyState(int vKey);
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
         private const int WmNclButtonDown = 0x00A1;
