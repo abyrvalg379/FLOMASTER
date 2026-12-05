@@ -123,7 +123,12 @@ namespace FLOMASTER
         }
 
         /// <summary>Открытие дашборда — повод перечитать папку синка (молча, если не задана).</summary>
-        private void CheckSync() => _vm.CheckSyncAsync();
+        private async void CheckSync()
+        {
+            // async void уместен: верхнеуровневый вызов по событию; исключение не должно ронять UI-поток
+            try { await _vm.CheckSyncAsync(); }
+            catch (Exception ex) { Logger.Log("Sync", $"Check failed: {ex.Message}", "warn"); }
+        }
 
         // ---- Маленькое окно ----
 

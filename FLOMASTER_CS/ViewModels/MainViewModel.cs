@@ -131,7 +131,7 @@ namespace FLOMASTER.ViewModels
             _syncPushTimer.Tick += (_, _) => { _syncPushTimer.Stop(); if (_syncDirty) PushSyncNow(); };
 
             // стартовый пуш своего файла + скан чужих (папка не задана — молча)
-            CheckSyncAsync();
+            _ = CheckSyncAsync(); // fire-and-forget: ошибки синка не должны падать в UI-поток, их ловит try/catch внутри
 
             // Init themes
             foreach (var key in ThemeManager.ThemeOrder)
@@ -1771,7 +1771,7 @@ namespace FLOMASTER.ViewModels
         }
 
         /// <summary>Чек папки синка: пуш своего + скан чужих. Старт и открытие дашборда; папка не задана — молча.</summary>
-        public async void CheckSyncAsync()
+        public async Task CheckSyncAsync()
         {
             if (string.IsNullOrEmpty(_config.SyncFolder)) return;
             try
@@ -1852,7 +1852,7 @@ namespace FLOMASTER.ViewModels
             _store.Save(_config);
             StatusText = $"Sync folder set: {Path.GetFileName(dialog.FolderName)}";
             Logger.Log("Sync", $"Sync folder set: {dialog.FolderName}", "info");
-            CheckSyncAsync();
+            _ = CheckSyncAsync(); // fire-and-forget: не ждём чек синка в UI-потоке
         }
 
         private void AddProjectRoot()

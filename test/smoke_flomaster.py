@@ -5,7 +5,7 @@ FLOMASTER smoke test (gate-скрипт, по образцу STUKACH smoke).
 
 Что проверяет (17 чеков):
   01 csproj: AssemblyVersion == FileVersion
-  02 XAML Title (vX.Y) синхронна csproj
+  02 Title без версии в XAML (версия рантаймом из AssemblyVersion) + csproj AssemblyVersion==FileVersion
   03 XAML hex-гигиена: hex-цвета только на строках-определениях кистей
      (x:Key / SystemColors) — урок v2.2 про захардкоженный синий hover
   04 Настроечные галки (*Enabled) имеют логику в сеттере (не мёртвый binding)
@@ -144,16 +144,23 @@ else:
     csproj_ver = None
 
 xaml = read(CS / "MainWindow.xaml")
-m_title = re.search(r'Title="FLOMASTER v([\d.]+)"', xaml)
-if csproj_ver and m_title:
-    # Title-версия должна быть префиксом csproj: v2.3 ↔ 2.3.x.y и v2.3.1 ↔ 2.3.1.0
-    t_parts = m_title.group(1).split(".")
-    c_parts = csproj_ver.split(".")
-    ok = len(t_parts) <= len(c_parts) and t_parts == c_parts[:len(t_parts)]
-    record("02 XAML Title синхронна csproj", "PASS" if ok else "FAIL",
-           f"Title v{m_title.group(1)} vs csproj {csproj_ver}")
+# 02: заголовок собирается рантаймом из AssemblyVersion (не из разметки) — в XAML Title без
+# версии; рассинхрон версий csproj ловим здесь же (дубль с 01 намеренный — гейт самодостаточен)
+m_title = re.search(r'Title="([^"]+)"', xaml)
+title_ver = re.search(r'v\d+\.\d+', m_title.group(1) if m_title else "")
+ver_synced = bool(m_asm and m_file and m_asm.group(1) == m_file.group(1))
+if m_title and not title_ver and ver_synced:
+    record("02 Title без версии, csproj-версии синхронны", "PASS",
+           f'Title "{m_title.group(1)}", AssemblyVersion==FileVersion {m_asm.group(1)}')
+elif not m_title:
+    record("02 Title без версии, csproj-версии синхронны", "FAIL", "Title не распознан")
+elif title_ver:
+    record("02 Title без версии, csproj-версии синхронны", "FAIL",
+           f"версия в Title разметки ({title_ver.group(0)}) — бамп пропадёт при релизе")
 else:
-    record("02 XAML Title синхронна csproj", "FAIL", "Title не распознан")
+    record("02 Title без версии, csproj-версии синхронны", "FAIL",
+           f"csproj: AssemblyVersion={m_asm.group(1) if m_asm else '?'} "
+           f"FileVersion={m_file.group(1) if m_file else '?'}")
 
 # 02b: в XAML не должно быть захардкоженных версий в Run (урок v2.3.1: шапка окна
 # осталась "v2.3" после бампа 2.3.1 — версия в UI только через бинд VersionLabel)

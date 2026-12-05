@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:FLOMASTER.Converters"
         xmlns:controls="clr-namespace:FLOMASTER.Controls"
-        Title="FLOMASTER v2.7.1" Height="560" Width="440" MinHeight="560" MaxHeight="940"
+        Title="FLOMASTER" Height="560" Width="440" MinHeight="560" MaxHeight="940"
         WindowStartupLocation="CenterScreen" ResizeMode="CanMinimize"
         WindowStyle="None"
         AllowsTransparency="True"
@@ -24,72 +24,43 @@
         <!-- Converters -->
         <local:BoolToVisibilityConverter x:Key="BoolToVis"/>
 
-        <!-- ComboBox style for string items -->
-        <Style TargetType="ComboBox" x:Key="DarkComboStringStyle">
+        <!-- Кнопки шапки: одна база (hover — акцент), закрытие — производный красный;
+             Content/ToolTip/Click живут на самих кнопках -->
+        <Style TargetType="Button" x:Key="CaptionButtonStyle">
+            <Setter Property="Width" Value="46"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Height" Value="30"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="10"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="ComboBox">
-                        <Grid>
-                            <ToggleButton Name="ToggleButton" IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}}"
-                                          Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}"
-                                          BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
-                                <ToggleButton.Template>
-                                    <ControlTemplate TargetType="ToggleButton">
-                                        <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
-                                                BorderThickness="1" CornerRadius="4" Padding="8,4">
-                                            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
-                                        </Border>
-                                    </ControlTemplate>
-                                </ToggleButton.Template>
-                                <TextBlock Text="{Binding SelectedItem, RelativeSource={RelativeSource TemplatedParent}}"
-                                           Foreground="{DynamicResource TextBrush}" FontSize="13"/>
-                            </ToggleButton>
-                            <Popup Name="Popup" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True"
-                                   Placement="Bottom" VerticalOffset="2">
-                                <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
-                                        BorderThickness="1" CornerRadius="4"
-                                        MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
-                                    <ListBox Name="ListBox" ItemsSource="{Binding Items, RelativeSource={RelativeSource TemplatedParent}}"
-                                             SelectedItem="{Binding SelectedItem, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
-                                             Background="Transparent" Foreground="{DynamicResource TextBrush}" BorderThickness="0" Margin="2"
-                                             MaxHeight="260" ScrollViewer.VerticalScrollBarVisibility="Auto">
-                                        <ListBox.ItemContainerStyle>
-                                            <Style TargetType="ListBoxItem">
-                                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-                                                <Setter Property="Background" Value="Transparent"/>
-                                                <Setter Property="Template">
-                                                    <Setter.Value>
-                                                        <ControlTemplate TargetType="ListBoxItem">
-                                                            <Border Name="Bd" Background="{TemplateBinding Background}" Padding="6,5" CornerRadius="3">
-                                                                <ContentPresenter/>
-                                                            </Border>
-                                                            <ControlTemplate.Triggers>
-                                                                <Trigger Property="IsMouseOver" Value="True">
-                                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentBrush}"/>
-                                                                </Trigger>
-                                                                <Trigger Property="IsSelected" Value="True">
-                                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentBrush}"/>
-                                                                </Trigger>
-                                                            </ControlTemplate.Triggers>
-                                                        </ControlTemplate>
-                                                    </Setter.Value>
-                                                </Setter>
-                                            </Style>
-                                        </ListBox.ItemContainerStyle>
-                                    </ListBox>
-                                </Border>
-                            </Popup>
-                        </Grid>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <!-- крестик закрытия перекрывает hover базы (локальный триггер срабатывает после базового) -->
+        <Style TargetType="Button" x:Key="CaptionCloseStyle" BasedOn="{StaticResource CaptionButtonStyle}">
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource CloseHoverBrush}"/>
+                    <Setter Property="Foreground" Value="White"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
-        <!-- ComboBox style with custom template -->
+        <!-- ComboBox style: один на строки и объекты. Закрытое состояние и попап рендерят
+             ОДИН ItemTemplate (с объектов — задать явно, у строк — ToString) -->
         <Style TargetType="ComboBox" x:Key="DarkComboStyle">
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
@@ -110,8 +81,10 @@
                                         </Border>
                                     </ControlTemplate>
                                 </ToggleButton.Template>
-                                <TextBlock Text="{Binding SelectedItem.Name, RelativeSource={RelativeSource TemplatedParent}}"
-                                           Foreground="{DynamicResource TextBrush}" FontSize="13"/>
+                                <!-- без Margin: отступ закрытого текста даёт Padding бордера (8,4) — как в прежних стилях -->
+                                <ContentPresenter Content="{Binding SelectedItem, RelativeSource={RelativeSource TemplatedParent}}"
+                                                  ContentTemplate="{Binding ItemTemplate, RelativeSource={RelativeSource TemplatedParent}}"
+                                                  VerticalAlignment="Center"/>
                             </ToggleButton>
                             <Popup Name="Popup" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True"
                                    Placement="Bottom" VerticalOffset="2">
@@ -120,13 +93,9 @@
                                         MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
                                     <ListBox Name="ListBox" ItemsSource="{Binding Items, RelativeSource={RelativeSource TemplatedParent}}"
                                              SelectedItem="{Binding SelectedItem, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                             ItemTemplate="{Binding ItemTemplate, RelativeSource={RelativeSource TemplatedParent}}"
                                              Background="Transparent" Foreground="{DynamicResource TextBrush}" BorderThickness="0" Margin="2"
                                              MaxHeight="260" ScrollViewer.VerticalScrollBarVisibility="Auto">
-                                        <ListBox.ItemTemplate>
-                                            <DataTemplate>
-                                                <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextBrush}" Padding="6,4"/>
-                                            </DataTemplate>
-                                        </ListBox.ItemTemplate>
                                         <ListBox.ItemContainerStyle>
                                             <Style TargetType="ListBoxItem">
                                                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
@@ -266,80 +235,15 @@
                        VerticalAlignment="Center" Margin="12,0,0,0"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                         WindowChrome.IsHitTestVisibleInChrome="True">
-                <Button Content="&#xE8A7;" FontFamily="Segoe MDL2 Assets" FontSize="10"
-                        ToolTip="Switch to dashboard" Click="SwitchLauncher_Click">
-                    <Button.Style>
-                        <Style TargetType="Button">
-                            <Setter Property="Width" Value="46"/>
-                            <Setter Property="Height" Value="32"/>
-                            <Setter Property="Background" Value="Transparent"/>
-                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-                            <Setter Property="BorderThickness" Value="0"/>
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="Button">
-                                        <Border Background="{TemplateBinding Background}">
-                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        </Border>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </Button.Style>
-                </Button>
-                <Button Content="&#xE921;" FontFamily="Segoe MDL2 Assets" FontSize="10"
-                        ToolTip="Minimize" Click="CaptionMinimize_Click">
-                    <Button.Style>
-                        <Style TargetType="Button">
-                            <Setter Property="Width" Value="46"/>
-                            <Setter Property="Height" Value="32"/>
-                            <Setter Property="Background" Value="Transparent"/>
-                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-                            <Setter Property="BorderThickness" Value="0"/>
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="Button">
-                                        <Border Background="{TemplateBinding Background}">
-                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        </Border>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                            <Style.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
-                                </Trigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Button.Style>
-                </Button>
-                <Button Content="&#xE8BB;" FontFamily="Segoe MDL2 Assets" FontSize="10"
-                        ToolTip="Close" Click="CaptionClose_Click">
-                    <Button.Style>
-                        <Style TargetType="Button">
-                            <Setter Property="Width" Value="46"/>
-                            <Setter Property="Height" Value="32"/>
-                            <Setter Property="Background" Value="Transparent"/>
-                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-                            <Setter Property="BorderThickness" Value="0"/>
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="Button">
-                                        <Border Background="{TemplateBinding Background}">
-                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        </Border>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                            <Style.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter Property="Background" Value="{DynamicResource CloseHoverBrush}"/>
-                                    <Setter Property="Foreground" Value="White"/>
-                                </Trigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Button.Style>
-                </Button>
+                <Button Content="&#xE8A7;"
+                        ToolTip="Switch to dashboard" Click="SwitchLauncher_Click"
+                        Style="{StaticResource CaptionButtonStyle}"/>
+                <Button Content="&#xE921;"
+                        ToolTip="Minimize" Click="CaptionMinimize_Click"
+                        Style="{StaticResource CaptionButtonStyle}"/>
+                <Button Content="&#xE8BB;"
+                        ToolTip="Close" Click="CaptionClose_Click"
+                        Style="{StaticResource CaptionCloseStyle}"/>
             </StackPanel>
         </Grid>
 
@@ -402,9 +306,16 @@
             <!-- Application -->
             <TextBlock Text="APPLICATION" Foreground="{DynamicResource DimBrush}" FontSize="10" FontWeight="SemiBold"
                        Margin="0,0,0,6" FontFamily="Segoe UI"/>
-            <ComboBox Name="AppCombo" DisplayMemberPath="Name" Margin="0,0,0,12"
+            <ComboBox Name="AppCombo" Margin="0,0,0,12"
                       Style="{StaticResource DarkComboStyle}"
-                      ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}"/>
+                      ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}">
+                <!-- DisplayMemberPath не работает с ContentPresenter закрытого состояния — явный ItemTemplate -->
+                <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextBrush}"/>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
 
             <!-- OCIO Config -->
             <TextBlock Text="OCIO CONFIG" Foreground="{DynamicResource DimBrush}" FontSize="10" FontWeight="SemiBold"
@@ -415,9 +326,15 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <ComboBox Grid.Column="0" Name="OcioCombo" DisplayMemberPath="Name" Margin="0,0,4,0"
+                <ComboBox Grid.Column="0" Name="OcioCombo" Margin="0,0,4,0"
                           Style="{StaticResource DarkComboStyle}"
-                          ItemsSource="{Binding OcioConfigs}" SelectedItem="{Binding SelectedOcio}"/>
+                          ItemsSource="{Binding OcioConfigs}" SelectedItem="{Binding SelectedOcio}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextBrush}"/>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
                 <Button Grid.Column="1" Content="+" Style="{StaticResource BtnStyle}" Width="30" Margin="0,0,2,0"
                         Command="{Binding AddOcioCommand}"/>
                 <Button Grid.Column="2" Content="-" Style="{StaticResource BtnStyle}" Width="30"
@@ -585,7 +502,7 @@
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <ComboBox Grid.Column="0" Style="{StaticResource DarkComboStringStyle}" Height="26" FontSize="11" Margin="0,0,4,0"
+                                <ComboBox Grid.Column="0" Style="{StaticResource DarkComboStyle}" Height="26" FontSize="11" Margin="0,0,4,0"
                                           ItemsSource="{Binding ProjectRoots}" SelectedItem="{Binding SelectedBrowserRoot}"/>
                                 <Button Grid.Column="1" Content="+" Style="{StaticResource BtnStyle}" Width="30" Height="26" Margin="0,0,2,0"
                                         ToolTip="Add project folder" Command="{Binding AddProjectRootCommand}"/>
@@ -682,7 +599,7 @@
                                 <TextBlock Text="THEME" Foreground="{DynamicResource DimBrush}" FontSize="10" FontWeight="SemiBold"
                                            Margin="10,0,10,4"/>
                                 <ComboBox Name="ThemeCombo" Height="28" FontSize="12"
-                                          Margin="0,0,0,12" Style="{StaticResource DarkComboStringStyle}"
+                                          Margin="0,0,0,12" Style="{StaticResource DarkComboStyle}"
                                           ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}"/>
 
                                 <CheckBox Content="Start with Windows" Foreground="{DynamicResource TextBrush}"
@@ -711,9 +628,15 @@
                                            Margin="10,0,10,4"/>
                                 <TextBlock Text="Used when launching from tray" Foreground="{DynamicResource DimBrush}"
                                            FontSize="10" Margin="10,0,10,4"/>
-                                <ComboBox DisplayMemberPath="Name" Margin="0,0,0,12"
+                                <ComboBox Margin="0,0,0,12"
                                           Style="{StaticResource DarkComboStyle}" Height="26"
-                                          ItemsSource="{Binding OcioConfigs}" SelectedItem="{Binding DefaultOcio}"/>
+                                          ItemsSource="{Binding OcioConfigs}" SelectedItem="{Binding DefaultOcio}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextBrush}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
                                 <TextBlock Text="SCAN PATHS" Foreground="{DynamicResource DimBrush}" FontSize="10" FontWeight="SemiBold"
                                            Margin="10,0,10,4"/>
                                 <TextBlock Text="Custom folders for DCC auto-scan" Foreground="{DynamicResource DimBrush}"

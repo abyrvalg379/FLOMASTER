@@ -42,6 +42,9 @@ namespace FLOMASTER
         public MainWindow(MainViewModel viewModel, UiController? ui = null)
         {
             InitializeComponent();
+            // Заголовок всегда совпадает с релизом: версия из сборки, не из разметки
+            var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+            Title = $"FLOMASTER v{v.Major}.{v.Minor}.{v.Build}";
             _viewModel = viewModel;
             _ui = ui;
             DataContext = viewModel;
