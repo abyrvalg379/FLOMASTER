@@ -94,8 +94,13 @@ namespace FLOMASTER.Dashboard
                         switch (cmd)
                         {
                             case "dragStart":
-                                // JS шлёт на mousedown titlebar; DragMove требует нажатой кнопки — гардим
-                                if (Mouse.LeftButton == MouseButtonState.Pressed) DragMove();
+                                // JS шлёт на mousedown titlebar. DragMove под WebView2 не срабатывает
+                                // (захват ввода у браузерного контрола) — отдаём клик заголовку Win32,
+                                // системный drag делает сам; гард нажатой кнопки оставлен
+                                if (Mouse.LeftButton != MouseButtonState.Pressed) break;
+                                ReleaseCapture();
+                                SendMessage(new System.Windows.Interop.WindowInteropHelper(this).Handle,
+                                    WmNclButtonDown, (IntPtr)HtCaption, IntPtr.Zero);
                                 break;
                             case "minimize": WindowState = WindowState.Minimized; break;
                             case "close": Close(); break;
@@ -128,5 +133,13 @@ namespace FLOMASTER.Dashboard
             }
             catch (Exception ex) { Logger.Log("Dashboard", $"post '{ev}' failed: {ex.Message}", "warn"); }
         }
+
+        // ---- Win32: перетаскивание безрамочного окна (WM_NCLBUTTONDOWN по заголовку) ----
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool ReleaseCapture();
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+        private const int WmNclButtonDown = 0x00A1;
+        private const int HtCaption = 2;
     }
 }

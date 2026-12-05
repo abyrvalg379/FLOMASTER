@@ -6,7 +6,10 @@
 const host = () => window.chrome?.webview?.hostObjects?.flomaster;
 
 export function available() {
-  return !!host();
+  // не только наличие хоста, но и рабочий метод: сломанный мост должен падать в мок,
+  // а не оставлять пустую рамку (регистр имён проверяет смоук-чек)
+  const h = host();
+  return !!h && typeof h.getState === "function";
 }
 
 async function call(name, ...args) {

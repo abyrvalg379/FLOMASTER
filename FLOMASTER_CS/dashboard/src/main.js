@@ -317,15 +317,21 @@ $("#projAdd").addEventListener("click", () => act(() => D.addProjectRoot()));
 
 /* ---------------- старт и push-события ---------------- */
 async function refresh() {
-  data = await D.getState();
-  renderApps();
-  renderProjects();
-  renderRunning();
-  renderProfiles();
-  renderRecent();
-  renderRoles();
-  renderConfig();
-  renderStatus();
+  // ошибка данных не должна убивать рендер молча — говорим в консоль и в тост
+  try {
+    data = await D.getState();
+    renderApps();
+    renderProjects();
+    renderRunning();
+    renderProfiles();
+    renderRecent();
+    renderRoles();
+    renderConfig();
+    renderStatus();
+  } catch (e) {
+    console.error("refresh failed:", e);
+    toast(`Error: ${e.message ?? e}`);
+  }
 }
 
 // внешние изменения хоста: пришли данные — перерисовали всё (снимок недорогой)

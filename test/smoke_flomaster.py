@@ -11,6 +11,7 @@ FLOMASTER smoke test (gate-скрипт, по образцу STUKACH smoke).
   04 Настроечные галки (*Enabled) имеют логику в сеттере (не мёртвый binding)
   05 Все Command="{Binding X}" из XAML существуют в ViewModel
   06 Тем ровно 7, ThemeOrder == ключи Themes
+  06b Мост дашборда: имена методов bridge.js == DashboardBridge.cs (регистр, COM case-sensitive)
   07 Канонический ocio/config.ocio: роли scene_linear=acescg, data/reference/default_byte=raw
   08 Канонический конфиг: строчные алиасы raw/acescg существуют как colorspace
   09 ocio-бандл: luts не пуст, файлов 96
@@ -222,6 +223,26 @@ else:
            f"keys={len(theme_keys)} {sorted(theme_keys)}; order={theme_order}")
 
 # ---------------------------------------------------------------- OCIO
+
+# 06b: регистр имён моста дашборда — COM-прокси WebView2 case-sensitive, расхождение
+# молча убивает вызовы («Unable to call method on non-function»), ловим здесь
+bridge_js = read(CS / "dashboard" / "src" / "bridge.js")
+bridge_cs = read(CS / "dashboard" / "DashboardBridge.cs")
+js_methods = set(re.findall(r'call\("(\w+)"', bridge_js))
+cs_methods = set(re.findall(r"public Task<string>\s+(\w+)\s*\(", bridge_cs))
+missing_in_cs = sorted(js_methods - cs_methods)
+missing_in_js = sorted(cs_methods - js_methods)
+if js_methods and not missing_in_cs and not missing_in_js:
+    record("06b Мост дашборда: имена методов", "PASS", f"{len(js_methods)} методов, регистр совпадает")
+else:
+    problems = []
+    if not js_methods:
+        problems.append("в bridge.js не найдено call(\"...\")")
+    if missing_in_cs:
+        problems.append("нет в C#: " + ", ".join(missing_in_cs))
+    if missing_in_js:
+        problems.append("нет в bridge.js: " + ", ".join(missing_in_js))
+    record("06b Мост дашборда: имена методов", "FAIL", "; ".join(problems))
 
 section("OCIO-конфиг")
 

@@ -67,7 +67,7 @@ namespace FLOMASTER.Tests
         {
             var (vm, _, _, bridge) = Build();
 
-            var state = Parse(await bridge.GetState());
+            var state = Parse(await bridge.getState());
 
             Assert.True(state.TryGetProperty("apps", out var apps));
             Assert.True(state.TryGetProperty("roots", out var _));
@@ -92,7 +92,7 @@ namespace FLOMASTER.Tests
         {
             var (vm, _, launch, bridge) = Build();
 
-            await bridge.Launch("Blender 5.3", "ACES 1.3");
+            await bridge.launch("Blender 5.3", "ACES 1.3");
 
             Assert.Equal("Blender 5.3", vm.SelectedPreset?.Name);
             Assert.Equal("ACES 1.3", vm.SelectedOcio?.Name);
@@ -105,10 +105,10 @@ namespace FLOMASTER.Tests
         {
             var (vm, _, _, bridge) = Build();
 
-            await bridge.SetConfig("ACES 1.3");
+            await bridge.setConfig("ACES 1.3");
 
             Assert.Equal("ACES 1.3", vm.SelectedOcio?.Name);
-            var state = Parse(await bridge.GetState());
+            var state = Parse(await bridge.getState());
             var configs = state.GetProperty("configs");
             foreach (var c in configs.EnumerateArray())
                 Assert.Equal(c.GetProperty("name").GetString() == "ACES 1.3",
@@ -121,7 +121,7 @@ namespace FLOMASTER.Tests
             var (vm, store, _, bridge) = Build();
             vm.SelectedPreset = vm.Presets[0];
 
-            var msg = Parse(await bridge.SaveProfile("MIG · lookdev"));
+            var msg = Parse(await bridge.saveProfile("MIG · lookdev"));
 
             Assert.Contains("saved", msg.GetProperty("message").GetString());
             Assert.Contains(vm.Profiles, p => p.Name == "MIG · lookdev");

@@ -65,7 +65,11 @@ namespace FLOMASTER.Dashboard
 
         // ---- состояние ----
 
-        public Task<string> GetState()
+        // Имена методов — camelCase под JS-контракт: COM-прокси WebView2 case-sensitive,
+        // PascalCase давал «Unable to call method on non-function» на каждый вызов.
+        // Проверка регистров — смоук-чек сверки bridge.js ↔ этот файл.
+
+        public Task<string> getState()
         {
             var state = new
             {
@@ -131,7 +135,7 @@ namespace FLOMASTER.Dashboard
 
         // ---- команды ----
 
-        public Task<string> Launch(string appId, string configName)
+        public Task<string> launch(string appId, string configName)
         {
             var preset = _vm.Presets.FirstOrDefault(p => p.Name == appId);
             if (preset == null) return Ok($"Unknown app: {appId}");
@@ -142,14 +146,14 @@ namespace FLOMASTER.Dashboard
             return Ok($"Launch: {appId} · OCIO: {configName}");
         }
 
-        public Task<string> OpenFile(string path) => Run(() =>
+        public Task<string> openFile(string path) => Run(() =>
         {
             if (_vm.RecentFiles.Any(r => r.Path == path)) _vm.OpenRecentFile(path);
             else _vm.OpenProjectFile(path);
             return $"Open: {Path.GetFileName(path)}";
         });
 
-        public Task<string> SetConfig(string name) => Run(() =>
+        public Task<string> setConfig(string name) => Run(() =>
         {
             var cfg = _vm.OcioConfigs.FirstOrDefault(c => c.Name == name);
             if (cfg == null) return $"Unknown config: {name}";
@@ -157,7 +161,7 @@ namespace FLOMASTER.Dashboard
             return $"OCIO config: {name}";
         });
 
-        public Task<string> ApplyProfile(string name) => Run(() =>
+        public Task<string> applyProfile(string name) => Run(() =>
         {
             var p = _vm.Profiles.FirstOrDefault(x => x.Name == name);
             if (p == null) return $"Unknown profile: {name}";
@@ -165,7 +169,7 @@ namespace FLOMASTER.Dashboard
             return $"Profile applied: {name}";
         });
 
-        public Task<string> SaveProfile(string name) => Run(() =>
+        public Task<string> saveProfile(string name) => Run(() =>
         {
             // имя приходит из HTML-инпута (prompt в WebView2 не работает) — сразу в CreateProfile,
             // минуя диалог SaveProfileCommand
@@ -175,47 +179,47 @@ namespace FLOMASTER.Dashboard
                 : "Profile not saved";
         });
 
-        public Task<string> ClearRecent() => Run(() =>
+        public Task<string> clearRecent() => Run(() =>
         {
             _vm.ClearRecentCommand.Execute(null);
             return "Recent cleared";
         });
 
-        public Task<string> ResetRoles() => Run(() =>
+        public Task<string> resetRoles() => Run(() =>
         {
             _vm.ResetRolesCommand.Execute(null);
             return "Roles reset to config";
         });
 
-        public Task<string> FocusRunning(int pid) =>
+        public Task<string> focusRunning(int pid) =>
             Task.FromResult(JsonSerializer.Serialize(new { message = _tracker.Focus(pid) ? $"Focus: {pid}" : "No main window" }, Json));
 
-        public Task<string> CloseRunning(int pid) => Run(() =>
+        public Task<string> closeRunning(int pid) => Run(() =>
         {
             _tracker.Close(pid);
             return "Close requested";
         });
 
-        public Task<string> Rescan() => Run(() =>
+        public Task<string> rescan() => Run(() =>
         {
             _vm.RescanCommand.Execute(null);
             return "Rescan DCC installs";
         });
 
-        public Task<string> AddProjectRoot() => Run(() =>
+        public Task<string> addProjectRoot() => Run(() =>
         {
             _vm.AddProjectRootCommand.Execute(null);
             return "Add project folder…";
         });
 
-        public Task<string> RevealInExplorer(string path) => Run(() =>
+        public Task<string> revealInExplorer(string path) => Run(() =>
         {
             if (File.Exists(path) || Directory.Exists(path))
                 Process.Start("explorer.exe", $"/select,\"{path}\"");
             return $"Reveal: {Path.GetFileName(path)}";
         });
 
-        public Task<string> SetTheme(string name) => Run(() =>
+        public Task<string> setTheme(string name) => Run(() =>
         {
             // в мост может прийти и ключ темы («maya»), и её Name («Maya») — нормализуем к ключу
             var theme = ThemeManager.GetTheme(name.ToLowerInvariant());
