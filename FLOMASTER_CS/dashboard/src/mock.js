@@ -83,7 +83,7 @@ const state = {
     { pid: 21844, name: "Blender 5.3" },
     { pid: 17320, name: "NukeX 17.1v2" },
   ],
-  settings: { theme: "blender", topmost: true },
+  settings: { theme: "blender", topmost: true, version: "2.7.1" },
 };
 
 export async function getState() {

@@ -100,6 +100,9 @@ namespace FLOMASTER.Models
         /// <summary>Старт свёрнутым в трей: окна не показываются, лаунчер доступен по хоткею/трею.</summary>
         public bool StartMinimized { get; set; } = false;
 
+        /// <summary>Дашборд на WebView2 (HTML, beta): false — классический OverlayWindow (fallback).</summary>
+        public bool DashboardHtmlEnabled { get; set; } = false;
+
         /// <summary>Версия, которую юзер решил пропустить («v2.7.0»): баннер на неё не реагирует.</summary>
         public string SkipVersion { get; set; } = "";
 

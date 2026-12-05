@@ -19,11 +19,11 @@ function toast(msg) {
   toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2200);
 }
 
-// действие → мост/мок → тост с результатом (мок возвращает строку, хост — пусто или JSON)
+// действие → мост/мок → тост с результатом (мок возвращает строку, хост — {message})
 async function act(fn) {
   try {
     const res = await fn();
-    toast(typeof res === "string" ? res : "");
+    toast(typeof res === "string" ? res : res?.message ?? "");
   } catch (e) {
     toast(`Error: ${e.message ?? e}`);
   }
@@ -269,10 +269,11 @@ document.addEventListener("click", (e) => {
   if (!menu.hidden && !menu.contains(e.target) && e.target !== chip) closeConfig();
 });
 
-/* ---------------- статус-бар ---------------- */
+/* ---------------- статус-бар / версия ---------------- */
 function renderStatus() {
   const theme = data.settings?.theme ?? "";
   $("#stTheme").textContent = theme ? `Theme: ${theme[0].toUpperCase()}${theme.slice(1)}` : "";
+  $("#verChip").textContent = data.settings?.version ? `v${data.settings.version}` : "";
 }
 
 /* ---------------- поиск ---------------- */
@@ -290,6 +291,12 @@ document.addEventListener("keydown", (e) => {
 });
 
 /* ---------------- шапка окна (вне контракта моста) ---------------- */
+// WebView2 игнорирует -webkit-app-region: перетаскивание — через host (DragMove в окне)
+$(".titlebar").addEventListener("mousedown", (e) => {
+  if (e.target.closest(".tb-btn")) return;
+  if (e.button !== 0) return;
+  D.windowCmd("dragStart");
+});
 $("#tbMin").addEventListener("click", () => D.windowCmd("minimize"));
 $("#tbClose").addEventListener("click", () => D.windowCmd("close"));
 $("#tbLauncher").addEventListener("click", () => D.windowCmd("switch"));

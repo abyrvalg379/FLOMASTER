@@ -15,7 +15,8 @@ namespace FLOMASTER
     {
         private readonly MainViewModel _vm;
         private MainWindow? _window;
-        private OverlayWindow? _overlay;
+        // текущий дашборд: OverlayWindow (classic) либо DashboardWindow (HTML, beta) — по Config
+        private Window? _overlay;
 
         public UiController(MainViewModel vm)
         {
@@ -104,21 +105,42 @@ namespace FLOMASTER
             if (!string.IsNullOrEmpty(saved))
                 preferred = WinForms.Screen.AllScreens.FirstOrDefault(s => s.DeviceName == saved);
 
-            var overlay = new OverlayWindow(_vm, _window, preferred, this);
-            overlay.Topmost = _vm.OverlayTopmost;
-            overlay.Closing += (_, _) =>
+            if (_vm.DashboardHtmlEnabled)
             {
-                try
+                var dash = new Dashboard.DashboardWindow(_vm, new ProcessTracker(() => _vm.Presets), preferred, this);
+                dash.Topmost = _vm.OverlayTopmost;
+                dash.Closing += (_, _) =>
                 {
-                    _vm.OverlayScreenDeviceName = WinForms.Screen.FromHandle(
-                        new System.Windows.Interop.WindowInteropHelper(overlay).Handle).DeviceName;
-                }
-                catch { }
-            };
-            overlay.Closed += (_, _) => _overlay = null;
-            _overlay = overlay;
-            overlay.Show();
-            overlay.Activate();
+                    try
+                    {
+                        _vm.OverlayScreenDeviceName = WinForms.Screen.FromHandle(
+                            new System.Windows.Interop.WindowInteropHelper(dash).Handle).DeviceName;
+                    }
+                    catch { }
+                };
+                dash.Closed += (_, _) => _overlay = null;
+                _overlay = dash;
+                dash.Show();
+                dash.Activate();
+            }
+            else
+            {
+                var overlay = new OverlayWindow(_vm, _window, preferred, this);
+                overlay.Topmost = _vm.OverlayTopmost;
+                overlay.Closing += (_, _) =>
+                {
+                    try
+                    {
+                        _vm.OverlayScreenDeviceName = WinForms.Screen.FromHandle(
+                            new System.Windows.Interop.WindowInteropHelper(overlay).Handle).DeviceName;
+                    }
+                    catch { }
+                };
+                overlay.Closed += (_, _) => _overlay = null;
+                _overlay = overlay;
+                overlay.Show();
+                overlay.Activate();
+            }
             CheckSync();
         }
 

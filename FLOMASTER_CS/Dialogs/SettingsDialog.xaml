@@ -316,6 +316,10 @@
                         <TextBlock Text="ANIMATION" Style="{StaticResource DlgHeader}"/>
                         <CheckBox Style="{StaticResource DlgCheck}" Content="Launcher animation" IsChecked="{Binding AnimationEnabled}"
                                   ToolTip="Height animation of the small launcher window"/>
+                        <TextBlock Text="DASHBOARD" Style="{StaticResource DlgHeader}"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="HTML dashboard (beta)" IsChecked="{Binding DashboardHtmlEnabled}"
+                                  ToolTip="WebView2 dashboard; Classic stays available as fallback"/>
+                        <TextBlock Style="{StaticResource DlgDim}" Text="Takes effect on next dashboard open. Classic is the default."/>
                     </StackPanel>
                     <!-- ============ 3: APPS & SCANNING ============ -->
                     <StackPanel x:Name="Section3" Visibility="Collapsed">

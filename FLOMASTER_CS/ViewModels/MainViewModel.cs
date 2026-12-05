@@ -374,6 +374,13 @@ namespace FLOMASTER.ViewModels
             set { _config.StartMinimized = value; _store.Save(_config); OnPropertyChanged(); }
         }
 
+        /// <summary>Дашборд на WebView2 (beta): false — классический OverlayWindow. Переключатель в настройках.</summary>
+        public bool DashboardHtmlEnabled
+        {
+            get => _config.DashboardHtmlEnabled;
+            set { _config.DashboardHtmlEnabled = value; _store.Save(_config); OnPropertyChanged(); }
+        }
+
         /// <summary>Масштаб интерфейса (1.0/1.25/1.5): окна применяют LayoutTransform при изменении.</summary>
         public double UiScale
         {
