@@ -71,5 +71,16 @@ namespace FLOMASTER.Tests
             Assert.Equal("narrow", UiHelper.ComputeLayoutMode(465, "wide"));
             Assert.Equal("wide", UiHelper.ComputeLayoutMode(2560, "narrow"));
         }
+
+        [Fact]
+        public void ShouldWrapRunningChips_Threshold()
+        {
+            // соседняя раскладка: поле >= 160 остаётся рядом с чипами
+            Assert.False(UiHelper.ShouldWrapRunningChips(800, 200));  // поле 592
+            Assert.False(UiHelper.ShouldWrapRunningChips(368, 200));  // поле 160 — ровно в пороге
+            Assert.True(UiHelper.ShouldWrapRunningChips(367, 200));   // поле 159 — перенос
+            Assert.True(UiHelper.ShouldWrapRunningChips(418, 400));   // чипы съели всё
+            Assert.False(UiHelper.ShouldWrapRunningChips(0, 200));    // до первого layout — не переносим
+        }
     }
 }

@@ -411,6 +411,7 @@ namespace FLOMASTER
             RecentScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
 
             ApplyAccordion(); // вид секций (аккордеон narrow / эталон wide) следует за режимом
+            UpdateSearchRowLayout(); // поиск+чипы: соседи либо перенос чипов на свою строку
         }
 
         private void ApplyLayoutStructure(string mode)
@@ -474,6 +475,32 @@ namespace FLOMASTER
             if (_layoutMode != "narrow") return;
             var m = CompactContentMargin(24);
             if (Math.Abs(ContentGrid.Margin.Right - m.Right) > 0.25) ContentGrid.Margin = m;
+        }
+
+        /// <summary>Строка поиска: поиск и чипы запущенных — соседние колонки сетки (зазор 8,
+        /// оверлей исключён); если поле сжалось бы ниже ~160 — чипы переносятся на строку
+        /// под поиском (правое выравнивание). Зовётся при раскладке и после ребилда чипов.</summary>
+        private void UpdateSearchRowLayout()
+        {
+            RunningList.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            bool wrap = SearchEnabled
+                && UiHelper.ShouldWrapRunningChips(SearchBand.ActualWidth, RunningList.DesiredSize.Width);
+            if (wrap)
+            {
+                Grid.SetRow(RunningList, 1);
+                Grid.SetColumn(RunningList, 0);
+                Grid.SetColumnSpan(RunningList, 2);
+                Grid.SetColumnSpan(SearchHost, 2);
+                RunningList.Margin = new Thickness(0, 8, 0, 0);
+            }
+            else
+            {
+                Grid.SetRow(RunningList, 0);
+                Grid.SetColumn(RunningList, 1);
+                Grid.SetColumnSpan(RunningList, 1);
+                Grid.SetColumnSpan(SearchHost, 1);
+                RunningList.Margin = new Thickness(8, 0, 0, 0);
+            }
         }
 
         // ---- Аккордеон компакт-режима (Narrow): секции свёрнуты в заголовки ----
@@ -1122,6 +1149,7 @@ namespace FLOMASTER
                 });
 
             RunningList.Visibility = RunningTiles.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            UpdateSearchRowLayout(); // ширина чипов изменилась — пересчитать перенос строки
         }
 
         private void DisposeTrackedProcesses()

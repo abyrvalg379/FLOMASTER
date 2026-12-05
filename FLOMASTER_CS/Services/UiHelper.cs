@@ -84,6 +84,13 @@ namespace FLOMASTER.Services
             return Math.Abs(width - wideMin) <= hysteresis ? current : direct;
         }
 
+        /// <summary>Перенос чипов запущенных на свою строку под поиск: если при соседней
+        /// раскладке поле сжалось бы ниже minField — чипы уходят вниз (правое выравнивание).</summary>
+        public static bool ShouldWrapRunningChips(double bandWidth, double chipsWidth, double gap = 8, double minField = 160)
+        {
+            return bandWidth > 0 && bandWidth - chipsWidth - gap < minField;
+        }
+
         /// <summary>История поиска: дедуп без учёта регистра, свежий сверху, cap. Мутирует список.</summary>
         public static void PushSearchHistory(List<string> history, string query, int cap = 10)
         {

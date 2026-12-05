@@ -22,6 +22,38 @@
     </WindowChrome.WindowChrome>
 
     <Window.Resources>
+        <!-- Поле поиска: скругление 10 в обычном и фокусном состоянии (шаблон целиком —
+             дефолтный WPF-шаблон квадратный, CornerRadius=0) -->
+        <Style x:Key="SearchBoxStyle" TargetType="TextBox">
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                CornerRadius="10" Padding="{TemplateBinding Padding}">
+                            <ScrollViewer x:Name="PART_ContentHost"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <SolidColorBrush x:Key="BrandRed" Color="#C82823"/>
 
         <!-- Видимый фокус плиток при навигации стрелками (до стилей, которые на него ссылаются) -->
@@ -394,24 +426,34 @@
             </Border>
         </Grid>
 
-        <!-- Поиск слева + запущенные DCC справа (без подписи) -->
+        <!-- Поиск слева + запущенные DCC справа СОСЕДНЕЙ колонкой (не оверлей): сетка * + Auto,
+             зазор 8; при нехватке места чипы переносятся на строку ниже (UpdateSearchRowLayout).
+             В Wide поиск остаётся слева (MaxWidth, без растяжки) — визуально без изменений. -->
         <Grid x:Name="SearchBand" Grid.Row="1" Margin="36,0,36,20">
-            <Grid x:Name="SearchHost" HorizontalAlignment="Left" MaxWidth="720" MinWidth="420">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Grid x:Name="SearchHost" Grid.Row="0" Grid.Column="0" HorizontalAlignment="Left" MaxWidth="720" MinWidth="160">
                 <TextBox x:Name="SearchBox" Height="34" FontSize="13.5" Padding="12,0"
+                         Style="{StaticResource SearchBoxStyle}"
                          Visibility="{Binding SearchEnabled, Converter={StaticResource BoolToVis}, FallbackValue=Visible}"
                          VerticalContentAlignment="Center"
-                         Background="{DynamicResource PanelBrush}"
-                         Foreground="{DynamicResource TextBrush}"
-                         BorderBrush="{DynamicResource BorderBrush}"
                          TextChanged="SearchBox_TextChanged"
                          KeyDown="SearchBox_KeyDown"/>
                 <TextBlock x:Name="SearchHint" Text="Search applications, projects, files..."
                            Foreground="{DynamicResource DimBrush}" FontSize="12.5"
-                           Margin="14,0,0,0" VerticalAlignment="Center"
+                           Margin="14,0,12,0" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"
                            IsHitTestVisible="False"/>
             </Grid>
-            <ItemsControl x:Name="RunningList" ItemsSource="{Binding RunningTiles}"
-                          HorizontalAlignment="Right" VerticalAlignment="Center">
+            <ItemsControl x:Name="RunningList" Grid.Row="0" Grid.Column="1" Margin="8,0,0,0"
+                          ItemsSource="{Binding RunningTiles}"
+                          VerticalAlignment="Center">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <WrapPanel/>
