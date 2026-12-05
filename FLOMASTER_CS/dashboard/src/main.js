@@ -186,17 +186,28 @@ function renderProfiles() {
   const add = document.createElement("button");
   add.className = "profile-row";
   add.innerHTML = `<span class="p-meta">+ Save current as profile</span>`;
-  add.addEventListener("click", createProfile);
+  add.addEventListener("click", openCreateProfile);
   list.append(add);
 }
 
-// имя нового профиля: пока prompt — замена мастеру из классики, вопрос UX на бету
-async function createProfile() {
-  const name = prompt("Profile name");
+// имя нового профиля: prompt в WebView2 не работает — инлайн-инпут в карточке Profiles
+function openCreateProfile() {
+  $("#profCreateRow").hidden = false;
+  $("#profNameInput").focus();
+}
+async function submitCreateProfile() {
+  const name = $("#profNameInput").value.trim();
   if (!name) return;
+  $("#profCreateRow").hidden = true;
+  $("#profNameInput").value = "";
   await act(() => D.saveProfile(name));
 }
-$("#profCreate").addEventListener("click", createProfile);
+$("#profCreate").addEventListener("click", openCreateProfile);
+$("#profSave").addEventListener("click", submitCreateProfile);
+$("#profNameInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") submitCreateProfile();
+  if (e.key === "Escape") $("#profCreateRow").hidden = true;
+});
 
 /* ---------------- recent ---------------- */
 function renderRecent() {

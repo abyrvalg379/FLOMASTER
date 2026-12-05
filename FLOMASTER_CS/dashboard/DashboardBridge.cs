@@ -20,7 +20,7 @@ namespace FLOMASTER.Dashboard
     /// </summary>
     [ComVisible(true)]
     [ClassInterface(ClassInterfaceType.AutoDual)]
-    public class DashboardBridge
+    public class DashboardBridge : IDisposable
     {
         private static readonly JsonSerializerOptions Json = new()
         {
@@ -33,12 +33,34 @@ namespace FLOMASTER.Dashboard
         /// <summary>Push C# → JS (PostWebMessageAsJson): событие + полезная нагрузка.</summary>
         private readonly Action<string, object> _post;
 
+        // подписки держим экземплярами: окно открывается/закрывается многократно —
+        // без Dispose мосты копятся в VM, а _post мёртвого окна спамит warn в лог
+        private readonly Action _onTrackerChanged;
+        private readonly System.ComponentModel.PropertyChangedEventHandler _onVmChanged;
+
         public DashboardBridge(MainViewModel vm, ProcessTracker tracker, Action<string, object> post)
         {
             _vm = vm;
             _tracker = tracker;
             _post = post;
-            _tracker.Changed += () => _post("runningChanged", new { running = Running() });
+
+            _onTrackerChanged = () => _post("runningChanged", new { running = Running() });
+            _tracker.Changed += _onTrackerChanged;
+
+            // тему меняют и из классики (SettingsDialog) — токены уходят в HTML без перезагрузки
+            _onVmChanged = (_, e) =>
+            {
+                if (e.PropertyName == nameof(MainViewModel.SelectedTheme))
+                    _post("themeChanged", new { tokens = ThemeTokens(_vm.SelectedTheme) });
+            };
+            _vm.PropertyChanged += _onVmChanged;
+        }
+
+        /// <summary>Отписка от событий: зовётся из Closed окна рядом с Dispose трекера.</summary>
+        public void Dispose()
+        {
+            _tracker.Changed -= _onTrackerChanged;
+            _vm.PropertyChanged -= _onVmChanged;
         }
 
         // ---- состояние ----

@@ -245,6 +245,15 @@ input{font:inherit;color:inherit}
 }
 .profile-row:hover{background:var(--accent-hover)}
 .profile-row .p-meta{color:var(--dim);font-size:10.5px}
+/* имя нового профиля: prompt в WebView2 не работает — инлайн-инпут (Enter = save, Esc = отмена) */
+.prof-create-row{display:flex;gap:6px;padding:2px 0}
+.prof-create-row[hidden]{display:none}
+.prof-create-row input{
+  flex:1;min-width:0;height:30px;padding:0 10px;font-size:12px;color:var(--text);
+  background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-s);outline:none;
+  transition:border-color .15s;
+}
+.prof-create-row input:focus{border-color:var(--accent)}
 .run-row{
   display:flex;align-items:center;gap:10px;min-height:34px;padding:4px 8px;border-radius:4px;
   transition:background .12s;

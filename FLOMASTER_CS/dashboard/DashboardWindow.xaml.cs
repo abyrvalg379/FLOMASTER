@@ -23,6 +23,7 @@ namespace FLOMASTER.Dashboard
         private readonly MainViewModel _vm;
         private readonly ProcessTracker _tracker;
         private readonly UiController? _ui;
+        private DashboardBridge? _bridge; // создаётся при подключении WebView2, Dispose — в Closed
         private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
         public DashboardWindow(MainViewModel vm, ProcessTracker tracker, WinForms.Screen? preferred, UiController? ui = null)
@@ -40,7 +41,7 @@ namespace FLOMASTER.Dashboard
             }
 
             Loaded += async (_, _) => await InitializeWebViewAsync();
-            Closed += (_, _) => _tracker.Dispose();
+            Closed += (_, _) => { _bridge?.Dispose(); _tracker.Dispose(); };
             // таймер трекинга запускает владелец окна: без Start снимок running пустой
             _tracker.Start();
         }
@@ -80,8 +81,8 @@ namespace FLOMASTER.Dashboard
                     Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind.Allow);
 
                 // мост: window.flomaster в JS (см. dashboard\src\bridge.js)
-                core.AddHostObjectToScript("flomaster",
-                    new DashboardBridge(_vm, _tracker, Post));
+                _bridge = new DashboardBridge(_vm, _tracker, Post);
+                core.AddHostObjectToScript("flomaster", _bridge);
 
                 // оконные команды шапки мимо контракта моста (minimize/close/switch/dragStart)
                 core.WebMessageReceived += (_, e) =>

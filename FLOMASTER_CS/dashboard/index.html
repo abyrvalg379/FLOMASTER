@@ -115,6 +115,11 @@
             </button>
           </div>
           <div id="profList" hidden></div>
+          <!-- имя нового профиля: prompt в WebView2 не работает — инлайн-инпут -->
+          <div class="prof-create-row" id="profCreateRow" hidden>
+            <input id="profNameInput" type="text" placeholder="Profile name…" autocomplete="off">
+            <button class="primary-btn" id="profSave">Save</button>
+          </div>
         </div>
       </section>
 
