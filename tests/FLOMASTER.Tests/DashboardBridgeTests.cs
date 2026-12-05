@@ -77,6 +77,9 @@ namespace FLOMASTER.Tests
             Assert.True(state.TryGetProperty("profiles", out var _));
             Assert.True(state.TryGetProperty("running", out var _));
             Assert.True(state.TryGetProperty("settings", out var settings));
+            // токены активной темы: начальный рендер дашборда — сразу в палитре приложения
+            Assert.True(state.TryGetProperty("tokens", out var tokens));
+            Assert.True(tokens.TryGetProperty("--accent", out var _));
 
             Assert.Equal("Blender 5.3", apps[0].GetProperty("name").GetString());
             // VM инжектит псевдо-конфиг «No OCIO» в начало списка (канон) — итого 3 записи
@@ -136,6 +139,8 @@ namespace FLOMASTER.Tests
             Assert.Equal("#1B232C", node.GetProperty("--bg").GetString());
             Assert.Equal("#3FD9E8", node.GetProperty("--accent").GetString());
             Assert.Equal("#EAF1F6", node.GetProperty("--text").GetString());
+            // panel-2 — производная от Panel (в ThemeColors его нет)
+            Assert.Contains("#2A3642", node.GetProperty("--panel-2").GetString());
         }
     }
 }

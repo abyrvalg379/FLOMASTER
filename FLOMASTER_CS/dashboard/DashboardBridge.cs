@@ -128,7 +128,9 @@ namespace FLOMASTER.Dashboard
                     topmost = _vm.TopMostEnabled,
                     // version: добавление к контракту (одобрено) — вер-чип HTML без хардкода
                     version = Version()
-                }
+                },
+                // токены активной темы — начальный рендер сразу в палитре приложения
+                tokens = ThemeTokens(_vm.SelectedTheme)
             };
             return Task.FromResult(JsonSerializer.Serialize(state, Json));
         }
@@ -233,11 +235,13 @@ namespace FLOMASTER.Dashboard
         public static Dictionary<string, string> ThemeTokens(string key)
         {
             var t = ThemeManager.GetTheme(key.ToLowerInvariant());
-            // semantic-слой styles.css; primitives остаются как база акцентов/прочего
+            // semantic-слой styles.css; primitives остаются как база акцентов/прочего.
+            // panel-2 в ThemeColors нет — производная от Panel (чуть светлее, как в темах)
             return new Dictionary<string, string>
             {
                 ["--bg"] = t.Bg,
                 ["--panel"] = t.Panel,
+                ["--panel-2"] = $"color-mix(in oklch, {t.Panel} 84%, white)",
                 ["--border"] = t.Border,
                 ["--text"] = t.Text,
                 ["--dim"] = t.Dim,

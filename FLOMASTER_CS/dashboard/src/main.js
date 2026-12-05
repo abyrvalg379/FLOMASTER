@@ -330,6 +330,7 @@ async function refresh() {
   // ошибка данных не должна убивать рендер молча — говорим в консоль и в тост
   try {
     data = await D.getState();
+    D.applyThemeTokens(data.tokens); // палитра приложения при каждом снимке — дёшево
     renderApps();
     renderProjects();
     renderRunning();

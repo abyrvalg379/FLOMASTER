@@ -35,13 +35,15 @@
 }
 
 *{box-sizing:border-box;margin:0;padding:0}
+/* апп-лайаут: страничных ползунков нет вообще — скроллится только доска;
+   иначе ползунки перекрывают resize-грип и уводят config-меню под себя */
+html,body{height:100dvh;overflow:hidden}
 html{scrollbar-color:var(--border) transparent}
 body{
   font:15px/1.5 var(--ui);
   color:var(--text);
   background:var(--panel);
   -webkit-font-smoothing:antialiased;
-  min-height:100dvh;
   display:flex;
   flex-direction:column;
 }
@@ -56,7 +58,7 @@ input{font:inherit;color:inherit}
 /* ---------- каркас окна ---------- */
 /* full-bleed: дашборд занимает всё окно приложения, без «окна в окне» */
 .window{
-  width:100%;flex:1;min-height:100dvh;
+  width:100%;flex:1;height:100dvh;
   display:flex;flex-direction:column;
   background:var(--panel);
 }
@@ -79,7 +81,7 @@ input{font:inherit;color:inherit}
   display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;
   padding:20px var(--page-x) 15px;
   border-bottom:2px solid var(--accent);
-  background:linear-gradient(180deg, color-mix(in oklch, var(--p-accent) 7%, transparent), transparent 70%);
+  background:linear-gradient(180deg, color-mix(in oklch, var(--accent) 7%, transparent), transparent 70%);
 }
 .logo{font-size:30px;font-weight:800;letter-spacing:.02em;color:var(--accent)}
 .logo b{color:var(--accent)}
@@ -142,6 +144,7 @@ input{font:inherit;color:inherit}
   flex:1;display:grid;gap:var(--gap);
   grid-template-columns:340px minmax(0,1.1fr) minmax(280px,.95fr) minmax(280px,.95fr);
   padding:var(--gap) var(--page-x);align-items:stretch;
+  overflow-y:auto;min-height:0;   /* скролл только здесь: шапка/тулбар/статус-бар неподвижны */
 }
 .col{display:flex;flex-direction:column;gap:var(--gap);min-width:0}
 
@@ -179,7 +182,7 @@ input{font:inherit;color:inherit}
 }
 .tile:hover{
   border-color:var(--accent);transform:translateY(-1px);
-  box-shadow:0 4px 18px color-mix(in oklch, var(--p-accent) 22%, transparent);
+  box-shadow:0 4px 18px color-mix(in oklch, var(--accent) 22%, transparent);
 }
 /* «глагол» запуска: оранжевый play по hover */
 .tile:hover::after{
@@ -221,7 +224,7 @@ input{font:inherit;color:inherit}
   transition:background .12s;
 }
 .proj-row:last-child{border-bottom:none}
-.proj-row:hover{background:color-mix(in oklch, var(--p-accent) 14%, transparent)}
+.proj-row:hover{background:color-mix(in oklch, var(--accent) 14%, transparent)}
 .proj-row[hidden]{display:none}
 .ftype{
   font:9.5px var(--mono);color:var(--accent);border:1px solid color-mix(in oklch,var(--accent) 55%,transparent);
@@ -280,8 +283,10 @@ input{font:inherit;color:inherit}
 .run-act svg{width:11px;height:11px}
 .recent-row{
   display:flex;align-items:center;gap:8px;min-height:28px;padding:3px 8px;border-radius:4px;
-  font:11px var(--mono);transition:background .12s;width:100%;text-align:left;
+  font:11px var(--mono);transition:background .12s;width:100%;text-align:left;min-width:0;
 }
+/* длинный путь не должен расширять колонку — источник горизонтального переполнения */
+.recent-row span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .recent-row:hover{background:var(--accent-hover)}
 .recent-row .rtime{margin-left:auto;font-size:9.5px;color:var(--dim);flex:none}
 .role-row{

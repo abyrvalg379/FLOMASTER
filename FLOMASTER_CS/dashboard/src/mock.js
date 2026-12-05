@@ -84,6 +84,7 @@ const state = {
     { pid: 17320, name: "NukeX 17.1v2" },
   ],
   settings: { theme: "blender", topmost: true, version: "2.7.1" },
+  tokens: {}, // живой мост отдаёт токены темы; в моке остаётся дефолтная палитра CSS
 };
 
 export async function getState() {
