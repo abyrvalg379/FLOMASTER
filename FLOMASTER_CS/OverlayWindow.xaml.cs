@@ -371,6 +371,7 @@ namespace FLOMASTER
                 SearchBand.Margin = new Thickness(pad, 0, pad, 16);
                 SearchHost.HorizontalAlignment = HorizontalAlignment.Stretch;
                 SearchHost.MaxWidth = double.PositiveInfinity;
+                SearchHost.MinWidth = 160; // порог переноса чипов: поле сжимается до 160, дальше — перенос
                 StatusBarCtl.HorizontalInset = pad;
                 // кромка col1: панель без правого отступа, чип — без правого марджина стиля;
                 // AppsList компенсирует правый зазор плиток (0,0,10,10) — край плиток ровно по кромке
@@ -385,6 +386,9 @@ namespace FLOMASTER
                 SearchBand.Margin = new Thickness(36, 0, 36, 20);
                 SearchHost.HorizontalAlignment = HorizontalAlignment.Left;
                 SearchHost.MaxWidth = 720;
+                // факт до фиксапа d5c521b: поле Wide держал MinWidth=420 (TextBox автоширина
+                // по контенту, MaxWidth=720 не срабатывал) — возвращаем именно его
+                SearchHost.MinWidth = 420;
                 StatusBarCtl.HorizontalInset = 20;
                 Col1Panel.Margin = new Thickness(0, 0, 36, 0);
                 OcioConfigChip.Margin = new Thickness(0, 0, 10, 10);
@@ -478,20 +482,23 @@ namespace FLOMASTER
         }
 
         /// <summary>Строка поиска: поиск и чипы запущенных — соседние колонки сетки (зазор 8,
-        /// оверлей исключён); если поле сжалось бы ниже ~160 — чипы переносятся на строку
-        /// под поиском (правое выравнивание). Зовётся при раскладке и после ребилда чипов.</summary>
+        /// оверлей исключён); если поле сжалось бы ниже своего MinWidth (160 narrow / 420 wide)
+        /// — чипы переносятся на строку под поиском (правое выравнивание). Правый −8 компенсирует
+        /// хвостовой марджин последней пилюли — край чипа на кромке контента. Зовётся при
+        /// раскладке и после ребилда чипов.</summary>
         private void UpdateSearchRowLayout()
         {
             RunningList.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             bool wrap = SearchEnabled
-                && UiHelper.ShouldWrapRunningChips(SearchBand.ActualWidth, RunningList.DesiredSize.Width);
+                && UiHelper.ShouldWrapRunningChips(SearchBand.ActualWidth, RunningList.DesiredSize.Width,
+                    minField: SearchHost.MinWidth);
             if (wrap)
             {
                 Grid.SetRow(RunningList, 1);
                 Grid.SetColumn(RunningList, 0);
                 Grid.SetColumnSpan(RunningList, 2);
                 Grid.SetColumnSpan(SearchHost, 2);
-                RunningList.Margin = new Thickness(0, 8, 0, 0);
+                RunningList.Margin = new Thickness(0, 8, -8, 0);
             }
             else
             {
@@ -499,7 +506,7 @@ namespace FLOMASTER
                 Grid.SetColumn(RunningList, 1);
                 Grid.SetColumnSpan(RunningList, 1);
                 Grid.SetColumnSpan(SearchHost, 1);
-                RunningList.Margin = new Thickness(8, 0, 0, 0);
+                RunningList.Margin = new Thickness(8, 0, -8, 0);
             }
         }
 

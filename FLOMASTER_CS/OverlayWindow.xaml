@@ -451,7 +451,7 @@
                            TextTrimming="CharacterEllipsis"
                            IsHitTestVisible="False"/>
             </Grid>
-            <ItemsControl x:Name="RunningList" Grid.Row="0" Grid.Column="1" Margin="8,0,0,0"
+            <ItemsControl x:Name="RunningList" Grid.Row="0" Grid.Column="1" Margin="8,0,-8,0"
                           ItemsSource="{Binding RunningTiles}"
                           VerticalAlignment="Center">
                 <ItemsControl.ItemsPanel>

@@ -81,6 +81,9 @@ namespace FLOMASTER.Tests
             Assert.True(UiHelper.ShouldWrapRunningChips(367, 200));   // поле 159 — перенос
             Assert.True(UiHelper.ShouldWrapRunningChips(418, 400));   // чипы съели всё
             Assert.False(UiHelper.ShouldWrapRunningChips(0, 200));    // до первого layout — не переносим
+            // Wide: поле фиксировано MinWidth=420 — перенос раньше, чтобы не наезжало на чипы
+            Assert.False(UiHelper.ShouldWrapRunningChips(1028, 580, minField: 420)); // поле 440 ≥ 420
+            Assert.True(UiHelper.ShouldWrapRunningChips(1028, 620, minField: 420));  // поле 400 < 420
         }
     }
 }
