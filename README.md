@@ -38,13 +38,19 @@
 
 ---
 
-## What's New in v2.7.1
+## What's New in v2.7.2
 
-- **Built-in OCIO configs** — the launcher now ships with ready-made color configurations, just like Nuke ships its own: **ACES 1.3** and **ACES 2.0 Studio** (official studio configs from the Academy's [OpenColorIO-Config-ACES](https://github.com/AcademySoftwareFoundation/OpenColorIO-Config-ACES) project, BSD 3-Clause, single-file, no external LUTs). They appear in COLOR CONFIG automatically and are marked as built-in; your own configs and the default ACES 1.2 stay exactly as before. Built-ins can't be deleted and don't travel with the sync folder — every install has them
-- **COLOR CONFIG reworked** — the growing chip row is now a single **Config** dropdown chip (click to switch, checkmark on the current one): the section stays compact no matter how many configs you collect. The tooltip shows the config file path, or "Built-in — ships with FLOMASTER"
-- **Installer** — upgrades over a running launcher no longer skip silently: the installer closes the running instance first
+- **Compact widget as the primary form** — the launcher is a compact strip at the right screen edge; **Expand to dashboard** slides it out to the full dashboard and back. Two fixed forms (no edge-resize): compact width and the dashboard
+- **Smooth expand/collapse** — the window slides out into the free space (system slide animation); content is prepared before the move, so tiles don't jump
+- **Search + running chips** — a search field with chips of running apps in the same row (chips wrap below on narrow widths)
+- **Version groups in PROJECTS** — `name_v012.blend (+11)` rows group file versions (pinned file wins as the main one) + a **Resume** chip to get back to your last launch
+- **Per-profile env vars & per-project OCIO** — profiles can expand env vars (`KEY=VALUE&`), project roots can override the color config (switches on project open)
+- **Adaptive dashboard** — three columns on wide screens, accordion on narrow ones
 
-Smoke 22/22 (new check: built-in configs present and valid), unit tests 215.
+Smoke 24/24, unit tests 254.
+
+### [v2.7.1](https://github.com/abyrvalg379/FLOMASTER/releases/tag/v2.7.1) — built-in OCIO configs (ACES 1.3, ACES 2.0 Studio)
+The launcher ships with ready-made color configurations like Nuke does (official Academy studio configs, BSD 3-Clause) and COLOR CONFIG became a single dropdown chip. Smoke 22/22, unit tests 215.
 
 ### [v2.7](https://github.com/abyrvalg379/FLOMASTER/releases/tag/v2.7) — UI overhaul: status bar, settings dialog, lists, profiles
 Redesigned interface: a compact status bar and a Settings dialog (Ctrl+,), redesigned lists (full names, pinning, hover actions, project dots, timestamps), a profiles wizard and search history; running instances group into `xN` chips; themed tooltips and menus. Smoke 21/21, unit tests 215.
