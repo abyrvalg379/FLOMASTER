@@ -159,6 +159,17 @@ namespace FLOMASTER
         private bool _inFormSwitch;
         private string? _layoutModeOverride; // фикс режима контента на время перехода (expand — сразу wide)
 
+        // ДЕШЁВАЯ ПРОБА v2: разворачивание ВЛЕВО системной анимацией AnimateWindow (slide,
+        // уровень DWM — контент не пересчитывается, плитки не трясутся). Окно ресайзится
+        // скрытым, затем «выезжает» из правого края одним слайдом.
+        private const int FormAnimMs = 300;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool AnimateWindow(IntPtr hwnd, int time, uint flags);
+        private const uint AwActivate = 0x00020000;
+        private const uint AwSlide = 0x00040000;
+        private const uint AwHorNegative = 0x00000002; // появление движением справа налево
+
         // компакт-виджет: то же окно, сжатое в полосу у правого края (аккордеон = narrow-режим)
         private bool _compact;
 
@@ -1144,7 +1155,7 @@ namespace FLOMASTER
         /// <summary>Сейв с дебаунсом: таск/ресайз не пишут конфиг на каждый пиксель.</summary>
         private void ScheduleCompactSave()
         {
-            if (!_compact || _boundsLock) return;
+            if (!_compact || _boundsLock || _inFormSwitch) return; // итог анимации сохранит FinishFormSwitch
             _compactSaveDebounce.Stop();
             _compactSaveDebounce.Start();
         }
@@ -1203,20 +1214,42 @@ namespace FLOMASTER
             // прилипали к краю экрана ВТОРЫМ положением («окошко, прилипшее к экрану»).
             _inFormSwitch = true;
             AnimatedWrapPanel.PauseAnimations = true;
-            _layoutModeOverride = _compact ? "narrow" : "wide";
-            ApplyDashboardLayout(); // структура контента — ДО смены геометрии
-            tLayout = swFs.Elapsed.TotalMilliseconds;
-            ApplyFormBounds();
+            // ДЕШЁВАЯ ПРОБА v2: ресайз скрытым окном + системный слайд AnimateWindow (DWM —
+            // контент не меряется на промежуточных ширинах, плитки не трясутся).
+            // Выкл «Launcher animation» — мгновенный прыжок как раньше.
+            if (_vm.AnimationEnabled && IsLoaded)
+            {
+                _layoutModeOverride = _compact ? "narrow" : "wide";
+                ApplyDashboardLayout(); // контент готов ДО геометрии
+                tLayout = swFs.Elapsed.TotalMilliseconds;
+                var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                // скрываем НАТИВНО (HWND): WPF Hide()/Visibility гасит render — AnimateWindow
+                // показывал чёрный пустой буфер. Visibility остаётся Visible, контент рисуется.
+                ShowWindow(handle, 0 /* SW_HIDE */);
+                ApplyFormBounds();
+                _layoutModeOverride = null;
+                FinishFormSwitch();
+                InvalidateVisual();
+                UpdateLayout(); // буфер свежий ДО показа — иначе слайд выезжает пустым
+                AnimateWindow(handle, FormAnimMs, AwActivate | AwSlide | AwHorNegative); // выезд влево
+            }
+            else
+            {
+                _layoutModeOverride = _compact ? "narrow" : "wide";
+                ApplyDashboardLayout(); // структура контента — ДО смены геометрии
+                tLayout = swFs.Elapsed.TotalMilliseconds;
+                ApplyFormBounds();
+                _layoutModeOverride = null;
+                FinishFormSwitch();
+            }
             tBounds = swFs.Elapsed.TotalMilliseconds;
-            _layoutModeOverride = null;
-            FinishFormSwitch();
             tFinish = swFs.Elapsed.TotalMilliseconds;
             try
             {
                 File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "flomaster_form_switch.log"),
                     $"{DateTime.Now:HH:mm:ss.fff} {(compact ? "collapse" : "expand")} " +
                     $"save={tSave:F1} mut={tMut:F1} layout={tLayout:F1} bounds={tBounds:F1} finish={tFinish:F1} " +
-                    $"w={ActualWidth:F0}x{ActualHeight:F0}\n");
+                    $"w={ActualWidth:F0}x{ActualHeight:F0}{( _vm.AnimationEnabled && IsLoaded ? " [anim]" : "")}\n");
             }
             catch { }
         }
@@ -1233,12 +1266,12 @@ namespace FLOMASTER
             {
                 AnimatedWrapPanel.PauseAnimations = false;
                 _inFormSwitch = false;
+                if (_compact) ScheduleCompactSave(); // сейв — после снятия гейта (иначе не пройдёт)
             }), System.Windows.Threading.DispatcherPriority.Background);
             // topmost по форме: компакт наследует «Always on top», дашборд — «Dashboard on top»
             Topmost = _compact ? _vm.TopMostEnabled : _vm.OverlayTopmost;
             ComputeUpdatePanelLayout();
             ApplyDashboardLayout();
-            if (_compact) ScheduleCompactSave();
         }
 
         // ---- Тяга окна мышью (WM_ENTERSIZEMOVE/EXITSIZEMOVE): не воевать с пользователем ----
