@@ -84,11 +84,16 @@ namespace FLOMASTER.Services
             return Math.Abs(width - wideMin) <= hysteresis ? current : direct;
         }
 
-        /// <summary>Перенос чипов запущенных на свою строку под поиск: если при соседней
-        /// раскладке поле сжалось бы ниже minField — чипы уходят вниз (правое выравнивание).</summary>
-        public static bool ShouldWrapRunningChips(double bandWidth, double chipsWidth, double gap = 8, double minField = 160)
+        /// <summary>Перенос чипов запущенных на свою строку под поиск: сворачиваемся, когда
+        /// поле < minField; разворачиваемся только когда поле УВЕРЕНО больше (minField +
+        /// hysteresis) — иначе порог «флопает» при тяге края и правая колонка дёргается.
+        /// currentlyWrapped — текущее состояние (гистерезис его держит).</summary>
+        public static bool ShouldWrapRunningChips(double bandWidth, double chipsWidth,
+            bool currentlyWrapped = false, double gap = 8, double minField = 160, double hysteresis = 24)
         {
-            return bandWidth > 0 && bandWidth - chipsWidth - gap < minField;
+            if (bandWidth <= 0) return false;
+            double field = bandWidth - chipsWidth - gap;
+            return currentlyWrapped ? field < minField + hysteresis : field < minField;
         }
 
         /// <summary>Геометрия компактного вида (DIP): полоса у правого края рабочей области.
@@ -162,6 +167,20 @@ namespace FLOMASTER.Services
         /// <summary>Номер версии (0 — не версионный файл).</summary>
         public static int VersionNumber(string fileName) =>
             ParseVersionedName(fileName)?.Version ?? 0;
+
+        /// <summary>Три Runs для подсветки версионного сегмента где угодно в имени: head +
+        /// сегмент («_vNNN», акцент) + остаток с расширением. name_v012.blend → (name, _v012,
+        /// .blend); ovfx_w03_roto_v008_mkovalev.nk → (ovfx_w03_roto, _v008, _mkovalev.nk).
+        /// null — файла без версии (строка рендерится целиком head'ом).</summary>
+        public static (string Head, string Version, string Tail)? SplitVersionRuns(string fileName)
+        {
+            if (string.IsNullOrEmpty(fileName)) return null;
+            var name = System.IO.Path.GetFileName(fileName);
+            var matches = VersionSegmentRe.Matches(name);
+            if (matches.Count == 0) return null;
+            var m = matches[^1];
+            return (name[..m.Index], m.Value, name[(m.Index + m.Length)..]);
+        }
 
         /// <summary>Самый глубокий корень, содержащий файл (вложенные корни: глубже побеждает).
         /// Сравнение путей — без учёта регистра и слэшей; возвращает исходную строку корня.</summary>

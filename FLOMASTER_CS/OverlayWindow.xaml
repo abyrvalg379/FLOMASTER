@@ -11,6 +11,7 @@
         WindowStartupLocation="Manual"
         ShowInTaskbar="False"
         Topmost="{Binding OverlayTopmost}"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
         Background="{DynamicResource BgBrush}"
         AllowDrop="True"
         Drop="Window_Drop"
@@ -18,7 +19,7 @@
 
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="96" GlassFrameThickness="0" CornerRadius="0"
-                      ResizeBorderThickness="6" UseAeroCaptionButtons="False"/>
+                      ResizeBorderThickness="0" UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
 
     <Window.Resources>
@@ -151,6 +152,13 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <!-- компакт/узкий: кнопки компактнее — иначе ряд ложится на «R» заголовка -->
+                <DataTrigger Binding="{Binding AccordionMode}" Value="True">
+                    <Setter Property="Width" Value="34"/>
+                    <Setter Property="Height" Value="30"/>
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
 
         <Style x:Key="TileButtonStyle" TargetType="Button">
@@ -355,7 +363,7 @@
         </Style>
     </Window.Resources>
 
-    <Grid>
+    <Grid x:Name="RootGrid">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>

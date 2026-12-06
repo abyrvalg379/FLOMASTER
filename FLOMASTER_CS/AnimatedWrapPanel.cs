@@ -18,6 +18,11 @@ namespace FLOMASTER
         private static readonly Duration Duration = new(TimeSpan.FromMilliseconds(220));
         private static readonly IEasingFunction Ease = new CubicEase { EasingMode = EasingMode.EaseOut };
 
+        /// <summary>Пауза скольжения (тяга окна за край/шапку): слоты занимаются мгновенно —
+        /// контент следует за рамкой, без «догоняющего» 220мс-перезапуска каждый кадр
+        /// (это и давало render-lag «контент со старой шириной» при ресайзе).</summary>
+        public static bool PauseAnimations { get; set; }
+
         private readonly Dictionary<UIElement, Point> _slots = new();
         private readonly Dictionary<UIElement, Point> _oldSlots = new();
 
@@ -54,7 +59,7 @@ namespace FLOMASTER
                     tt = new TranslateTransform();
                     child.RenderTransform = tt;
                 }
-                if (_oldSlots.TryGetValue(child, out var old))
+                if (_oldSlots.TryGetValue(child, out var old) && !PauseAnimations)
                 {
                     // старт: визуально остаёмся в старом слоте, скользим в новый
                     var animX = new DoubleAnimation(old.X - slot.X, 0, Duration) { EasingFunction = Ease };

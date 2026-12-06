@@ -87,6 +87,17 @@ namespace FLOMASTER.Tests
         }
 
         [Fact]
+        public void ShouldWrapRunningChips_Hysteresis_HoldsState()
+        {
+            // свёрнутое состояние держится до уверенного запаса (+24) — порог не «флопает»
+            // при тяге края и правая колонка (чипы) не дёргается туда-сюда
+            Assert.True(UiHelper.ShouldWrapRunningChips(391, 200, currentlyWrapped: true));   // поле 183 < 184
+            Assert.False(UiHelper.ShouldWrapRunningChips(392, 200, currentlyWrapped: true));  // поле 184 = 160+24
+            Assert.False(UiHelper.ShouldWrapRunningChips(368, 200, currentlyWrapped: false)); // 160 — не сворачиваемся
+            Assert.True(UiHelper.ShouldWrapRunningChips(367, 200, currentlyWrapped: false));  // 159 — сворачиваемся
+        }
+
+        [Fact]
         public void ComputeCompactBounds_EdgeDerived()
         {
             var wa = new System.Windows.Rect(0, 0, 1920, 1040);
@@ -175,6 +186,18 @@ namespace FLOMASTER.Tests
             Assert.Null(UiHelper.VersionGroupKey("shot_v003draft.ma"));
             Assert.Null(UiHelper.VersionGroupKey("v003_scene.ma"));
             Assert.Equal(0, UiHelper.VersionNumber("shot_v003draft.ma"));
+        }
+
+        [Fact]
+        public void SplitVersionRuns_TailAndMidName()
+        {
+            // хвостовой кейс — как раньше: head + акцентный _vNNN + расширение
+            var tail = UiHelper.SplitVersionRuns("name_v012.blend");
+            Assert.Equal(("name", "_v012", ".blend"), tail!.Value);
+            // конвенция владельца: сегмент в середине, остаток с юзер-суффиксом — третий Run
+            var mid = UiHelper.SplitVersionRuns("ovfx_w03_roto_v008_mkovalev.nk");
+            Assert.Equal(("ovfx_w03_roto", "_v008", "_mkovalev.nk"), mid!.Value);
+            Assert.Null(UiHelper.SplitVersionRuns("readme.txt"));
         }
 
         [Fact]

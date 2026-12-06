@@ -139,6 +139,26 @@ namespace FLOMASTER
             Interval = TimeSpan.FromMilliseconds(400)
         };
 
+        // тяга мышью: layout-проход дашборда троттлингом (не чаще раза в интервал),
+        // а не на каждый WM_SIZE — иначе per-event инвалидации дёргают контент
+        private readonly System.Windows.Threading.DispatcherTimer _dragLayoutTimer = new()
+        {
+            Interval = TimeSpan.FromMilliseconds(80)
+        };
+
+        private void ScheduleDragLayout()
+        {
+            if (_dragLayoutTimer.IsEnabled) return; // проход уже запланирован — не дублируем
+            _dragLayoutTimer.Start();
+        }
+
+        // Переход ⇱/⇩ — в духе старого свапа окон: геометрия прыгает одним кадром, контент готов
+        // ДО прыжка. На время прыжка «пружины» геометрии гаснут (_inFormSwitch): snap к монитору
+        // и StateChanged не должны переписывать bounds ПОСЛЕ программной записи — окно «прилипало»
+        // к краю экрана вторым положением. Живая анимация и кроссфейд-снимок откачены (грабли ниже).
+        private bool _inFormSwitch;
+        private string? _layoutModeOverride; // фикс режима контента на время перехода (expand — сразу wide)
+
         // компакт-виджет: то же окно, сжатое в полосу у правого края (аккордеон = narrow-режим)
         private bool _compact;
 
@@ -292,13 +312,25 @@ namespace FLOMASTER
             };
 
             PositionOnOwnerScreen();
+            // тяга окна за край/шапку (modal size/move loop): snap и скольжение слотов гасим —
+            // иначе окно «пружинит», а контент догоняет рамку 220мс-перезапусками каждый кадр
+            SourceInitialized += (_, _) =>
+            {
+                var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                System.Windows.Interop.HwndSource.FromHwnd(hwnd)?.AddHook(WndProc);
+                // Win11: DWM скругляет углы ЛЮБОГО top-level окна, включая безрамочное; при
+                // живом ресайзе кроп по радиусу перерисовывается кадрами — край «дышит»,
+                // плитки у него трясутся. Гасим скругление окна (не путать со скруглениями UI).
+                int corner = 1; // DWMWCP_DONOTROUND
+                try { DwmSetWindowAttribute(hwnd, 33, ref corner, sizeof(int)); } catch { }
+            };
             LocationChanged += (_, _) => { SnapToMonitorIfChanged(); ScheduleCompactSave(); };
             StateChanged += (_, _) =>
             {
                 // кнопка формы следует за видимым состоянием (Maximized → ⇩ схлопнуть)
                 Raise(nameof(FormSwitchIcon));
                 Raise(nameof(FormSwitchTooltip));
-                if (_boundsLock) return;
+                if (_boundsLock || _inFormSwitch) return;
                 // maximize — системная, не форма; его rect не канон компакта (сейвы — только Normal),
                 // restore — назад в форму по сохранённым bounds
                 if (WindowState == WindowState.Normal) ApplyFormBounds();
@@ -306,7 +338,61 @@ namespace FLOMASTER
             Closing += (_, _) => TrySaveCompactBounds(); // bounds компакта переживают закрытие
             // ширина свободной полосы под панель обновления зависит от фактического размера окна;
             // там же — перестройка колонок по ширине (адаптив, APPEARANCE)
-            SizeChanged += (_, _) => { ComputeUpdatePanelLayout(); ApplyDashboardLayout(); ScheduleCompactSave(); };
+            SizeChanged += (_, _) =>
+            {
+                // ВРЕМЕННАЯ диагностика ресайза (FLOMASTER_TIMING=1) — снимется после замеров
+                _lastSizeChanged = DateTime.UtcNow;
+                _scPending = DateTime.UtcNow;
+                if (_inFormSwitch)
+                {
+                    // программный прыжок ⇱/⇩: SetWindowPos доставляет WM_SIZE СИНХРОННО —
+                    // полный layout-проход здесь тормозил прыжок на сотни мс («полсекунды
+                    // мигает компакт»). Режим/капы/марджины — FinishFormSwitch после прыжка.
+                    return;
+                }
+                if (_inSizeMove)
+                {
+                    // тяга мышью: полный layout-проход — троттлингом (не чаще раза в80мс),
+                    // не на каждый WM_SIZE: per-event инвалидации и есть дрожь контента
+                    ScheduleDragLayout();
+                    return;
+                }
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                ComputeUpdatePanelLayout();
+                double tPanel = sw.Elapsed.TotalMilliseconds;
+                ApplyDashboardLayout();
+                double tLayout = sw.Elapsed.TotalMilliseconds;
+                ScheduleCompactSave();
+                Timing($"SC w={ActualWidth:F0} total={sw.Elapsed.TotalMilliseconds:F2}");
+            };
+            System.Windows.Media.CompositionTarget.Rendering += (_, _) =>
+            {
+                if (!_timing) return; // замеры выкл — пер-кадровый хук пуст (не трогает коллекции каждый кадр)
+                var now = DateTime.UtcNow;
+                if (_lastRender != default)
+                {
+                    _renderGaps.Add((now - _lastRender).TotalMilliseconds);
+                    if (_scPending != default)
+                    {
+                        _renderSince.Add((now - _scPending).TotalMilliseconds);
+                        _scPending = default;
+                    }
+                }
+                _lastRender = now;
+            };
+            var dumpTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            dumpTimer.Tick += (_, _) =>
+            {
+                if (_renderGaps.Count == 0 && _renderSince.Count == 0) return;
+                var g = _renderGaps.ToArray(); Array.Sort(g);
+                var s = _renderSince.ToArray(); Array.Sort(s);
+                string gstat = g.Length > 0 ? $"gap_med={g[g.Length / 2]:F1} gap_p90={g[(int)(g.Length * 0.9)]:F1} gap_max={g[^1]:F1} over16={g.Count(x => x > 16)}" : "gap=n/a";
+                string sstat = s.Length > 0 ? $"resp_p90={s[(int)(s.Length * 0.9)]:F1} resp_max={s[^1]:F1}" : "resp=n/a";
+                Timing($"STATS frames={g.Length}/{s.Length} {gstat} {sstat}");
+                _renderGaps.Clear(); _renderSince.Clear();
+                FlushTiming(); // буфер пишется пачкой — без дискового I/O на каждый SizeChanged
+            };
+            if (_timing) dumpTimer.Start();
             Loaded += (_, _) => { ComputeUpdatePanelLayout(); ApplyDashboardLayout(); };
             // панель обновления — член семьи шторок: появление с анимацией (биндинг видимости не трогаем)
             UpdatePanel.IsVisibleChanged += (_, e) =>
@@ -316,6 +402,13 @@ namespace FLOMASTER
 
             // debounce поиска: 250 мс после последнего нажатия — без дрожи при быстром наборе
             _compactSaveDebounce.Tick += (_, _) => { _compactSaveDebounce.Stop(); TrySaveCompactBounds(); };
+            _dragLayoutTimer.Tick += (_, _) =>
+            {
+                _dragLayoutTimer.Stop();
+                ComputeUpdatePanelLayout();
+                ApplyDashboardLayout();
+                ScheduleCompactSave();
+            };
             _searchDebounce = new System.Windows.Threading.DispatcherTimer
             {
                 Interval = TimeSpan.FromMilliseconds(250)
@@ -414,6 +507,43 @@ namespace FLOMASTER
         /// <summary>Ширина полосы слева от грида (MaxWidth=1780, по центру). 0 — окно уже 1852.</summary>
         private double _stripWidth;
 
+        // ВРЕМЕННАЯ диагностика ресайза (снимется после замеров): FLOMASTER_TIMING=1
+        private static readonly bool _timing = Environment.GetEnvironmentVariable("FLOMASTER_TIMING") == "1";
+        private DateTime _lastRender, _lastSizeChanged, _scPending;
+        private readonly System.Collections.Generic.List<double> _renderGaps = new();
+        private readonly System.Collections.Generic.List<double> _renderSince = new();
+
+        private static readonly System.Text.StringBuilder _timingBuf = new();
+
+        private static void Timing(string msg)
+        {
+            if (!_timing) return;
+            // буфер + письмо пачкой: File.AppendAllText на каждый SizeChanged сам по себе дёргал кадры
+            _timingBuf.Append(DateTime.Now.ToString("HH:mm:ss.fff")).Append(' ').Append(msg).Append('\n');
+        }
+
+        private static void FlushTiming()
+        {
+            if (_timingBuf.Length == 0) return;
+            try
+            {
+                File.AppendAllText(Path.Combine(Path.GetTempPath(), "flomaster_resize_timing.log"), _timingBuf.ToString());
+            }
+            catch { }
+            _timingBuf.Clear();
+        }
+
+        static OverlayWindow()
+        {
+            // ВРЕМЕННО: диагностика рендера
+            try
+            {
+                File.AppendAllText(Path.Combine(Path.GetTempPath(), "flomaster_renderinfo.txt"),
+                    $"tier={System.Windows.Media.RenderCapability.Tier >> 16} mode={System.Windows.Media.RenderOptions.ProcessRenderMode}\n");
+            }
+            catch { }
+        }
+
         private void ComputeUpdatePanelLayout()
         {
             double inner = Math.Max(0, ActualWidth - 72); // Margin 36+36 контентного грида
@@ -436,13 +566,18 @@ namespace FLOMASTER
         /// Высота Grid и капы зависят от фактического размера — обновляются каждый вызов.</summary>
         private void ApplyDashboardLayout()
         {
-            var mode = _vm.AdaptiveLayoutEnabled
-                ? UiHelper.ComputeLayoutMode(ActualWidth, _layoutMode)
-                : "wide";
+            // _layoutModeOverride — переход ⇱/⇩: режим фиксируется на время анимации
+            // (expand — сразу wide), иначе ComputeLayoutMode переключил бы его посреди движения
+            var mode = _layoutModeOverride
+                ?? (_vm.AdaptiveLayoutEnabled
+                    ? UiHelper.ComputeLayoutMode(ActualWidth, _layoutMode)
+                    : "wide");
             if (mode != _layoutMode)
             {
                 _layoutMode = mode;
+                var swM = System.Diagnostics.Stopwatch.StartNew();
                 ApplyLayoutStructure(mode);
+                Timing($"  ApplyLayoutStructure mode={mode} {swM.Elapsed.TotalMilliseconds:F2}ms");
                 Raise(nameof(AccordionMode)); // компакт-плитки следуют за режимом
                 if (mode == "wide") RestoreSectionHeaders(); // live-возврат: свёртка не должна «залипать»
             }
@@ -465,7 +600,9 @@ namespace FLOMASTER
             if (narrow)
             {
                 const double pad = 24;
-                ContentGrid.Margin = CompactContentMargin(pad);
+                // марджин кромки — НЕ во время тяги: пересчёт по транзиентно-неверной ширине
+                // бара прыгал туда-сюда («правый край дрожит»); финал — на выходе из тяги
+                if (!_inSizeMove) ContentGrid.Margin = CompactContentMargin(pad);
                 HeaderBand.Margin = new Thickness(pad, 16, pad, 12); // правое 12 → общий кромка
                 SearchBand.Margin = new Thickness(pad, 0, pad, 16);
                 SearchHost.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -513,21 +650,35 @@ namespace FLOMASTER
             ProjectFilesScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
             RecentScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
 
+            var sw2 = System.Diagnostics.Stopwatch.StartNew();
             ApplyAccordion(); // вид секций (аккордеон narrow / эталон wide) следует за режимом
+            double tAcc = sw2.Elapsed.TotalMilliseconds;
             UpdateSearchRowLayout(); // поиск+чипы: соседи либо перенос чипов на свою строку
+            Timing($"  ApplyDashboardLayout narrow={narrow} accordion={tAcc:F2}ms searchrow={sw2.Elapsed.TotalMilliseconds - tAcc:F2}ms");
+        }
+
+        // шаблоны панели плиток — создаются один раз (пересоздание на каждый проход лейаута
+        // висело в тяжёлом пути переключения ⇱/⇩)
+        private static readonly ItemsPanelTemplate WideAppsPanel = CreateAppsPanel(narrow: false);
+        private static readonly ItemsPanelTemplate NarrowAppsPanel = CreateAppsPanel(narrow: true);
+
+        private static ItemsPanelTemplate CreateAppsPanel(bool narrow)
+        {
+            var panelFactory = new FrameworkElementFactory(narrow
+                ? typeof(System.Windows.Controls.Primitives.UniformGrid)
+                : typeof(AnimatedWrapPanel));
+            if (narrow)
+                panelFactory.SetValue(System.Windows.Controls.Primitives.UniformGrid.ColumnsProperty, 2);
+            return new ItemsPanelTemplate(panelFactory);
         }
 
         private void ApplyLayoutStructure(string mode)
         {
             ContentGrid.ColumnDefinitions.Clear();
             ContentGrid.RowDefinitions.Clear();
-            // плитки приложений: narrow — строгая сетка 2 в ряд (якорь режима), wide — wrap с драгом
-            var panelFactory = new FrameworkElementFactory(mode == "narrow"
-                ? typeof(System.Windows.Controls.Primitives.UniformGrid)
-                : typeof(AnimatedWrapPanel));
-            if (mode == "narrow")
-                panelFactory.SetValue(System.Windows.Controls.Primitives.UniformGrid.ColumnsProperty, 2);
-            AppsList.ItemsPanel = new ItemsPanelTemplate(panelFactory);
+            // плитки приложений: narrow — строгая сетка 2 в ряд (якорь режима), wide — wrap с драгом;
+            // шаблоны кэшированы — пересоздание FrameworkElementFactory на каждый проход бессмысленно
+            AppsList.ItemsPanel = mode == "narrow" ? NarrowAppsPanel : WideAppsPanel;
             if (mode == "narrow")
             {
                 // компакт-стек: конфиг+приложения → проекты → профили+recent+роли
@@ -576,6 +727,8 @@ namespace FLOMASTER
         private void RootScroller_ScrollChanged(object sender, ScrollChangedEventArgs e)
         {
             if (_layoutMode != "narrow") return;
+            if (_inSizeMove || _boundsLock) return; // тяга/программная запись — кромку не трогаем
+
             var m = CompactContentMargin(24);
             if (Math.Abs(ContentGrid.Margin.Right - m.Right) > 0.25) ContentGrid.Margin = m;
         }
@@ -587,10 +740,12 @@ namespace FLOMASTER
         /// Зовётся при раскладке и после ребилда чипов.</summary>
         private void UpdateSearchRowLayout()
         {
+            if (_inSizeMove) return; // тяга: без перекидываний через порог — иначе правая колонка
+                                     // (чипы) «флопает» туда-сюда; финальный проход на выходе расставит
             RunningList.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             bool wrap = SearchEnabled
                 && UiHelper.ShouldWrapRunningChips(SearchBand.ActualWidth, RunningList.DesiredSize.Width,
-                    minField: SearchHost.MinWidth);
+                    currentlyWrapped: _searchWrapped, minField: SearchHost.MinWidth);
             if (wrap)
             {
                 Grid.SetRow(RunningList, 1);
@@ -607,6 +762,27 @@ namespace FLOMASTER
                 Grid.SetColumnSpan(SearchHost, 1);
                 RunningList.Margin = new Thickness(8, 0, -8, 0);
             }
+            if (wrap != _searchWrapped)
+            {
+                _searchWrapped = wrap;
+                AnimateWrapRowJump(); // плавный перенос чипов через порог (Launcher animation)
+            }
+        }
+
+        private bool _searchWrapped;
+
+        /// <summary>Перенос чипов на свою строку/обратно — скольжение220мс (как панели проекта),
+        /// чтобы порог не «дёргал» строку при растягивании. Выкл «Launcher animation» — мгновенно.</summary>
+        private void AnimateWrapRowJump()
+        {
+            if (!_vm.AnimationEnabled || !IsLoaded) return;
+            var tt = new TranslateTransform();
+            RunningList.RenderTransform = tt;
+            tt.BeginAnimation(TranslateTransform.YProperty,
+                new System.Windows.Media.Animation.DoubleAnimation(_searchWrapped ? -8 : 8, 0, TimeSpan.FromMilliseconds(220))
+                { EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut } });
+            RunningList.BeginAnimation(OpacityProperty,
+                new System.Windows.Media.Animation.DoubleAnimation(0.35, 1.0, TimeSpan.FromMilliseconds(220)));
         }
 
         // ---- Аккордеон компакт-режима (Narrow): секции свёрнуты в заголовки ----
@@ -879,10 +1055,47 @@ namespace FLOMASTER
             _boundsLock = true;
             try
             {
-                Left = r.Left; Top = r.Top; Width = r.Width; Height = r.Height;
+                // ОДИН SetWindowPos: WPF-сеттеры Left/Width зовут SetWindowPos каждый,
+                // и DWM успевал показать промежуточный кадр («полоса у левого края со старым
+                // размером, потом разворот»). Атомарно — один кадр на всю геометрию.
+                var src = System.Windows.PresentationSource.FromVisual(this);
+                var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                if (src?.CompositionTarget == null || handle == IntPtr.Zero)
+                {
+                    Left = r.Left; Top = r.Top; Width = r.Width; Height = r.Height;
+                    return;
+                }
+                var m = src.CompositionTarget.TransformToDevice; // DIP → физические пиксели
+                // SwpNoCopyBits: Windows не копирует старый буфер в новую область —
+                // нет «растянутого старого кадра» и лишней работы при ресайзе
+                var swSwp = System.Diagnostics.Stopwatch.StartNew();
+                SetWindowPos(handle, IntPtr.Zero,
+                    (int)Math.Round(r.Left * m.M11), (int)Math.Round(r.Top * m.M22),
+                    (int)Math.Round(r.Width * m.M11), (int)Math.Round(r.Height * m.M22),
+                    SwpNoZOrder | SwpNoActivate | SwpNoCopyBits);
+                // ВРЕМЕННЫЙ замер (снимется после диагностики): сам примитив vs его синхронные
+                // следствия (WM_SIZE → WPF layout/рендер внутри вызова)
+                if (_inFormSwitch)
+                {
+                    try
+                    {
+                        File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "flomaster_form_switch.log"),
+                            $"    swp_native={swSwp.Elapsed.TotalMilliseconds:F1} total={swSwp.Elapsed.TotalMilliseconds:F1}\n");
+                    }
+                    catch { }
+                }
             }
             finally { _boundsLock = false; }
         }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+        private const uint SwpNoZOrder = 0x4;
+        private const uint SwpNoActivate = 0x10;
+        private const uint SwpNoCopyBits = 0x100;
+
+        [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
         /// <summary>Дефолт компакта: полоса у правого края рабочей области (ширина — параметр,
         /// дефолт 420). Через него же налету едут Compact margins.</summary>
@@ -894,10 +1107,10 @@ namespace FLOMASTER
                 WorkingAreaDip(), _vm.CompactMarginVertical, _vm.CompactMarginRight, w));
         }
 
-        /// <summary>Компакт на место: СОХРАНЁННЫЙ rect (expand сохранил — collapse восстанавливает),
+        /// <summary>Целевой rect компакта: СОХРАНЁННЫЙ (expand сохранил — collapse восстанавливает),
         /// если он валиден на текущих мониторах; иначе дефолт у края. Из текущего состояния окна
         /// ничего не выводится.</summary>
-        private void RestoreCompactBounds()
+        private Rect CompactTargetRect()
         {
             Rect? saved = null;
             if (_vm.HasCompactBounds)
@@ -905,10 +1118,13 @@ namespace FLOMASTER
                 var (l, t, w, h) = _vm.CompactBounds;
                 saved = new Rect(l, t, w, h);
             }
-            SetBoundsRaw(UiHelper.ResolveCompactBounds(
+            return UiHelper.ResolveCompactBounds(
                 saved, AllWorkAreasDip(), WorkingAreaDip(),
-                _vm.CompactMarginVertical, _vm.CompactMarginRight));
+                _vm.CompactMarginVertical, _vm.CompactMarginRight);
         }
+
+        /// <summary>Компакт на место: целевой rect одним атомарным вызовом.</summary>
+        private void RestoreCompactBounds() => SetBoundsRaw(CompactTargetRect());
 
         /// <summary>Сейв bounds компакта в конфиг — только compact-форма и Normal-состояние
         /// (max-rect не канон; там берём RestoreBounds). Rect валидируется: мусор не пишем —
@@ -951,11 +1167,14 @@ namespace FLOMASTER
             _compact = true;
             WindowState = WindowState.Normal;
             Topmost = _vm.TopMostEnabled;
-            ApplyFormBounds(); // → RestoreCompactBounds → SetBoundsRaw: сохранённый rect, без вывода из текущего
+            AnimatedWrapPanel.PauseAnimations = true; // первый arrange — мгновенно, без «доезжания»
+            ApplyFormBounds(); // → RestoreCompactBounds → SetBoundsRaw: сохранённый rect
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (_compact && WindowState == WindowState.Normal) ApplyFormBounds();
             }), System.Windows.Threading.DispatcherPriority.Loaded);
+            Dispatcher.BeginInvoke(new Action(() => AnimatedWrapPanel.PauseAnimations = false),
+                System.Windows.Threading.DispatcherPriority.Background);
             Raise(nameof(CompactMode));
             Raise(nameof(FormSwitchIcon));
             Raise(nameof(FormSwitchTooltip));
@@ -965,21 +1184,92 @@ namespace FLOMASTER
         private void SetCompact(bool compact)
         {
             if (_compact == compact) return;
+            // ВРЕМЕННЫЙ замер шагов ⇱/⇩ (снимется после диагностики «полсекунды мигает компакт»)
+            var swFs = System.Diagnostics.Stopwatch.StartNew();
+            double tSave, tMut, tLayout, tBounds, tFinish;
             if (_compact) TrySaveCompactBounds(); // expand: СНАЧАЛА сохранить текущие компактные bounds
+            tSave = swFs.Elapsed.TotalMilliseconds;
             _compact = compact;
             WindowState = WindowState.Normal; // форма живёт в Normal; maximize — системная, не форма
-            // topmost по форме: компакт наследует «Always on top», дашборд — «Dashboard on top»
-            Topmost = _compact ? _vm.TopMostEnabled : _vm.OverlayTopmost;
-            ApplyFormBounds();
             Raise(nameof(CompactMode));
             Raise(nameof(FormSwitchIcon));
             Raise(nameof(FormSwitchTooltip));
             _ui?.OnOverlayFormChanged(_compact);
+            tMut = swFs.Elapsed.TotalMilliseconds;
+
+            // Контент готовится ДО смены геометрии (режим фиксирован), геометрия прыгает одним
+            // атомарным кадром — после прыжка мутаций дерева нет. «Пружины» (snap к монитору,
+            // StateChanged) гаснут до конца диспетчерского прохода: их перезаписи bounds
+            // прилипали к краю экрана ВТОРЫМ положением («окошко, прилипшее к экрану»).
+            _inFormSwitch = true;
+            AnimatedWrapPanel.PauseAnimations = true;
+            _layoutModeOverride = _compact ? "narrow" : "wide";
+            ApplyDashboardLayout(); // структура контента — ДО смены геометрии
+            tLayout = swFs.Elapsed.TotalMilliseconds;
+            ApplyFormBounds();
+            tBounds = swFs.Elapsed.TotalMilliseconds;
+            _layoutModeOverride = null;
+            FinishFormSwitch();
+            tFinish = swFs.Elapsed.TotalMilliseconds;
+            try
+            {
+                File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "flomaster_form_switch.log"),
+                    $"{DateTime.Now:HH:mm:ss.fff} {(compact ? "collapse" : "expand")} " +
+                    $"save={tSave:F1} mut={tMut:F1} layout={tLayout:F1} bounds={tBounds:F1} finish={tFinish:F1} " +
+                    $"w={ActualWidth:F0}x{ActualHeight:F0}\n");
+            }
+            catch { }
+        }
+
+        /// <summary>Финал перехода формы: topmost по форме, один точный layout-проход под финальную
+        /// геометрию; гейт пружин держится до Background — асинхронные LocationChanged/StateChanged
+        /// прыжка не должны переписывать bounds.</summary>
+        private void FinishFormSwitch()
+        {
+            _layoutModeOverride = null;
+            // слоты мгновенно до первого arrange новой формы; снятие — ниже Render (Background):
+            // иначе плитки «доезжают» 220мс из слотов старой формы (рывок при ⇱/⇩)
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                AnimatedWrapPanel.PauseAnimations = false;
+                _inFormSwitch = false;
+            }), System.Windows.Threading.DispatcherPriority.Background);
+            // topmost по форме: компакт наследует «Always on top», дашборд — «Dashboard on top»
+            Topmost = _compact ? _vm.TopMostEnabled : _vm.OverlayTopmost;
+            ComputeUpdatePanelLayout();
+            ApplyDashboardLayout();
+            if (_compact) ScheduleCompactSave();
+        }
+
+        // ---- Тяга окна мышью (WM_ENTERSIZEMOVE/EXITSIZEMOVE): не воевать с пользователем ----
+        private const int WmEnterSizeMove = 0x0231;
+        private const int WmExitSizeMove = 0x0232;
+        private bool _inSizeMove;
+
+        private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg == WmEnterSizeMove)
+            {
+                _inSizeMove = true;
+                AnimatedWrapPanel.PauseAnimations = true; // слоты мгновенно — контент строго за рамкой
+            }
+            else if (msg == WmExitSizeMove)
+            {
+                _inSizeMove = false;
+                AnimatedWrapPanel.PauseAnimations = false;
+                _dragLayoutTimer.Stop();
+                // финальный проход сразу: пороги/капы/чипы — точно на месте после тяги
+                ComputeUpdatePanelLayout();
+                ApplyDashboardLayout();
+                SnapToMonitorIfChanged(); // реальный переезд на монитор — один раз, после тяги
+                ScheduleCompactSave();
+            }
+            return IntPtr.Zero;
         }
 
         private void SnapToMonitorIfChanged()
         {
-            if (_boundsLock) return; // программная запись bounds — не трогаем mid-state
+            if (_boundsLock || _inSizeMove || _inFormSwitch) return; // mid-state записи, тяга мышью и переход ⇱/⇩ — не воюем
             var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
             if (handle == IntPtr.Zero) return;
 
@@ -1000,7 +1290,9 @@ namespace FLOMASTER
             }
             catch { }
 
-            if (match != null && !match.Equals(_screen))
+            // сравнение по DeviceName: WinForms.Screen.Equals — reference-equality,
+            // «смена монитора» могла сработать без смены монитора (пружина при ресайзе)
+            if (match != null && !string.Equals(match.DeviceName, _screen.DeviceName, StringComparison.OrdinalIgnoreCase))
             {
                 _screen = match;
                 // компакт приезжает краем нового монитора с той же шириной; дашборд — как всегда
@@ -1355,10 +1647,19 @@ namespace FLOMASTER
                 tile.NameExt = "";
                 return;
             }
-            var (head, version) = UiHelper.SplitVersionSuffix(name);
-            tile.NameHead = head;
-            tile.NameVersion = version;
-            tile.NameExt = Path.GetExtension(name);
+            // подсветка версионного сегмента ГДЕ УГОДНО в имени (не только хвостом):
+            // ovfx_w03_roto_v008_mkovalev.nk → «ovfx_w03_roto» + акцент «_v008» + «_mkovalev.nk»
+            var runs = UiHelper.SplitVersionRuns(name);
+            if (runs == null)
+            {
+                tile.NameHead = name;
+                tile.NameVersion = "";
+                tile.NameExt = "";
+                return;
+            }
+            tile.NameHead = runs.Value.Head;
+            tile.NameVersion = runs.Value.Version;
+            tile.NameExt = runs.Value.Tail;
         }
 
         /// <summary>Мета строки Projects («12.4 MB · 03.12»); файла нет — пусто, без исключений.</summary>
@@ -1440,9 +1741,13 @@ namespace FLOMASTER
 
         private void UpdateSectionVisibility()
         {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             RebuildRootChips();
+            double t1 = sw.Elapsed.TotalMilliseconds;
             RebuildProjectFiles();
+            double t2 = sw.Elapsed.TotalMilliseconds;
             RebuildRecentTiles();
+            Timing($"  UpdateSectionVisibility chips={t1:F2}ms files={t2 - t1:F2}ms recent={sw.Elapsed.TotalMilliseconds - t2:F2}ms");
             ProfilesList.Visibility = _vm.Profiles.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             ProfilesEmpty.Visibility = _vm.Profiles.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
             ProfilesSection.Visibility = _vm.Profiles.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
