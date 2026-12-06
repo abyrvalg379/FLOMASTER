@@ -126,6 +126,9 @@ namespace FLOMASTER.Models
         /// <summary>Показывать Resume-чип в дашборде (запись LastLaunch идёт и при выкл).</summary>
         public bool ShowResumeChip { get; set; } = true;
 
+        /// <summary>OCIO-оверрайд по корню проектов: путь корня → имя конфига ("" — нет оверрайда).</summary>
+        public Dictionary<string, string> ProjectRootOcio { get; set; } = new();
+
         /// <summary>Мета размер/дата в строках Projects дашборда.</summary>
         public bool ProjectFileDetailsEnabled { get; set; } = true;
 

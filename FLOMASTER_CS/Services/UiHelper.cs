@@ -163,6 +163,32 @@ namespace FLOMASTER.Services
         public static int VersionNumber(string fileName) =>
             ParseVersionedName(fileName)?.Version ?? 0;
 
+        /// <summary>Самый глубокий корень, содержащий файл (вложенные корни: глубже побеждает).
+        /// Сравнение путей — без учёта регистра и слэшей; возвращает исходную строку корня.</summary>
+        public static string? FindDeepestProjectRoot(string filePath, IEnumerable<string> roots)
+        {
+            if (string.IsNullOrEmpty(filePath)) return null;
+            var f = NormalizePath(filePath);
+            string? best = null;
+            var bestLen = -1;
+            foreach (var r in roots)
+            {
+                if (string.IsNullOrWhiteSpace(r)) continue;
+                var n = NormalizePath(r).TrimEnd('\\');
+                if (n.Length == 0) continue;
+                if (f.Equals(n, StringComparison.OrdinalIgnoreCase)
+                    || f.StartsWith(n + "\\", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (n.Length > bestLen) { best = r; bestLen = n.Length; }
+                }
+            }
+            return best;
+        }
+
+        /// <summary>Нормализация пути для сравнения: слэши в обратные, без хвостового слэша.</summary>
+        public static string NormalizePath(string path) =>
+            (path ?? "").Replace('/', '\\').TrimEnd('\\');
+
         /// <summary>История поиска: дедуп без учёта регистра, свежий сверху, cap. Мутирует список.</summary>
         public static void PushSearchHistory(List<string> history, string query, int cap = 10)
         {

@@ -44,7 +44,8 @@ namespace FLOMASTER.Dialogs
                 return;
             }
             var ocio = OcioCombo.SelectedItem as OcioConfig;
-            if (_vm.CreateProfile(name, preset, ocio, ArgsBox.Text.Trim()))
+            // env — как набрано (ParseEnv сам режет строки и битые); пример в тултипе поля
+            if (_vm.CreateProfile(name, preset, ocio, ArgsBox.Text.Trim(), EnvBox.Text))
                 Close();
             // не создался (юзер отказался от перезаписи) — диалог остаётся открытым
         }

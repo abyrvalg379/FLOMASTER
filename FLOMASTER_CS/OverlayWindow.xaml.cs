@@ -117,6 +117,9 @@ namespace FLOMASTER
             public string Path { get; set; } = "";
             public bool IsSelected { get; set; }
 
+            /// <summary>На корне назначен OCIO-оверрайд — акцентная точка на чипе.</summary>
+            public bool HasOcioOverride { get; set; }
+
             /// <summary>Тултип чипа (null = без тултипа). Заполняет построитель чипов.</summary>
             public string? Hint { get; set; }
         }
@@ -270,6 +273,7 @@ namespace FLOMASTER
                     Raise(nameof(ResumeLabel));
                     UpdateResumeIcon();
                 }
+                else if (e.PropertyName == nameof(MainViewModel.ProjectRootOcio)) RebuildRootChips();
                 else if (e.PropertyName == nameof(MainViewModel.SelectedOcio)) UpdateConfigChip(); // выбор мог смениться вне чипа (профиль, старт)
                 else if (e.PropertyName is nameof(MainViewModel.ProjectFileDetailsEnabled)
                     or nameof(MainViewModel.HighlightFileVersionEnabled))
@@ -1107,7 +1111,7 @@ namespace FLOMASTER
                     Title = profile.Name,
                     Subtitle = $"{profile.PresetName} · {profile.OcioName}",
                     Monogram = letter,
-                    Hint = MainViewModel.GetHintForApp(profile.PresetName.ToLowerInvariant()),
+                    Hint = ProfileHint(profile),
                     Payload = profile
                 });
             }
@@ -1184,12 +1188,17 @@ namespace FLOMASTER
         {
             RootChips.Clear();
             foreach (var root in _vm.ProjectRoots)
+            {
+                var overrideName = _vm.GetProjectRootOcio(root);
                 RootChips.Add(new OverlayChip
                 {
                     Name = RootDisplayName(root),
                     Path = root,
-                    IsSelected = root == _vm.SelectedBrowserRoot
+                    IsSelected = root == _vm.SelectedBrowserRoot,
+                    HasOcioOverride = overrideName != null,
+                    Hint = overrideName == null ? root : $"OCIO: {overrideName} (overridden)\n{root}"
                 });
+            }
             ProjectsSection.Visibility = RootChips.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         }
 
@@ -1293,11 +1302,45 @@ namespace FLOMASTER
             }
         }
 
+        /// <summary>Тултип плитки профиля: подсказка семейства + счётчик env («+3 env»).</summary>
+        private static string ProfileHint(Profile profile)
+        {
+            var hint = MainViewModel.GetHintForApp(profile.PresetName.ToLowerInvariant()) ?? "";
+            var envCount = LaunchService.ParseEnv(profile.Env ?? "").Count;
+            var env = envCount > 0 ? $"+{envCount} env" : "";
+            return hint == "" ? env : (env == "" ? hint : $"{hint}\n{env}");
+        }
+
         /// <summary>Resume-чип: восстановить связку последнего запуска и стартовать.</summary>
         private void ResumeChip_Click(object sender, RoutedEventArgs e)
         {
             _vm.ResumeLastLaunch();
             Close();
+        }
+
+        /// <summary>Меню корня: подменю Color config строится по актуальным конфигам на открытии.</summary>
+        private void RootChipMenu_Opened(object sender, RoutedEventArgs e)
+        {
+            if (sender is not ContextMenu menu || menu.DataContext is not OverlayChip chip) return;
+            foreach (var item in menu.Items)
+                if (item is MenuItem { Header: string h } mi && h.StartsWith("Color config"))
+                { BuildOcioOverrideMenu(mi, chip); break; }
+        }
+
+        private void BuildOcioOverrideMenu(MenuItem mi, OverlayChip chip)
+        {
+            mi.Items.Clear();
+            var current = _vm.GetProjectRootOcio(chip.Path);
+            var none = new MenuItem { Header = "(no override)", IsCheckable = true, IsChecked = current == null };
+            none.Click += (_, _) => { _vm.SetProjectRootOcio(chip.Path, null); RebuildRootChips(); };
+            mi.Items.Add(none);
+            foreach (var cfg in _vm.OcioConfigs)
+            {
+                var name = cfg.Name;
+                var item = new MenuItem { Header = name, IsCheckable = true, IsChecked = current == name };
+                item.Click += (_, _) => { _vm.SetProjectRootOcio(chip.Path, name); RebuildRootChips(); };
+                mi.Items.Add(item);
+            }
         }
 
         /// <summary>Части имени для рендера Runs: base + акцентный _vNNN + расширение.

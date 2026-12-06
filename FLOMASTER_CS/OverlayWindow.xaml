@@ -738,12 +738,21 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Button Content="{Binding Name}" ToolTip="{Binding Path}"
+                            <Button ToolTip="{Binding Hint}"
                                     Style="{StaticResource ChipButtonStyle}"
                                     Click="RootChip_Click" Tag="{Binding}"
                                     PreviewMouseLeftButtonDown="RootChip_PreviewMouseLeftButtonDown">
+                                <StackPanel Orientation="Horizontal">
+                                    <!-- маркер OCIO-оверрайда корня -->
+                                    <Ellipse Width="6" Height="6" Fill="{DynamicResource AccentBrush}"
+                                             VerticalAlignment="Center" Margin="0,0,6,0"
+                                             Visibility="{Binding HasOcioOverride, Converter={StaticResource BoolToVis}}"/>
+                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                                </StackPanel>
                                 <Button.ContextMenu>
-                                    <ContextMenu>
+                                    <ContextMenu Opened="RootChipMenu_Opened">
+                                        <!-- подменю строится на открытии по актуальным конфигам -->
+                                        <MenuItem Header="Color config"/>
                                         <MenuItem Header="Reveal in Explorer" Click="RevealInExplorer_Menu" Tag="{Binding Path}"/>
                                         <MenuItem Header="Remove project folder" Click="RootRemove_Menu" Tag="{Binding Path}"/>
                                     </ContextMenu>

@@ -176,5 +176,23 @@ namespace FLOMASTER.Tests
             Assert.Null(UiHelper.VersionGroupKey("v003_scene.ma"));
             Assert.Equal(0, UiHelper.VersionNumber("shot_v003draft.ma"));
         }
+
+        [Fact]
+        public void FindDeepestProjectRoot_NestingCaseSlashes()
+        {
+            var roots = new[] { @"D:\shows\alpha", @"D:\shows\alpha\shots", @"E:\other" };
+            // вложенный корень побеждает (глубже = приоритет)
+            Assert.Equal(@"D:\shows\alpha\shots",
+                UiHelper.FindDeepestProjectRoot(@"D:\shows\alpha\shots\s010\f.ma", roots));
+            // файл в родителе, не в вложенном — родитель
+            Assert.Equal(@"D:\shows\alpha",
+                UiHelper.FindDeepestProjectRoot(@"D:\shows\alpha\ref\x.png", roots));
+            // регистр и прямые слэши
+            Assert.Equal(@"D:\shows\alpha",
+                UiHelper.FindDeepestProjectRoot("d:/shows/ALPHA/file.blend", new[] { @"D:\shows\alpha" }));
+            // вне всех корней / пустой корень
+            Assert.Null(UiHelper.FindDeepestProjectRoot(@"D:\temp\x.ma", roots));
+            Assert.Null(UiHelper.FindDeepestProjectRoot(@"D:\shows\alpha\x.ma", new[] { "" }));
+        }
     }
 }

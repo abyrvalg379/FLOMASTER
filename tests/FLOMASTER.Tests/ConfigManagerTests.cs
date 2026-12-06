@@ -119,6 +119,33 @@ namespace FLOMASTER.Tests
         }
 
         [Fact]
+        public void Load_ConfigWithoutProjectRootOcioField_NormalizedToEmptyMap()
+        {
+            // блокер приёмки B2: конфиг без поля (свежая установка / миграция) давал NRE
+            // в GetProjectRootOcio — дашборд падал на старте
+            File.WriteAllText(ConfigPath,
+                "{\n  \"theme\": \"maya\",\n  \"presets\": [],\n  \"recentFiles\": [],\n  \"scanPaths\": []\n}");
+
+            var loaded = new ConfigManager(_dir).Load();
+
+            Assert.NotNull(loaded.ProjectRootOcio);
+            Assert.Empty(loaded.ProjectRootOcio);
+        }
+
+        [Fact]
+        public void Load_ProjectRootOcioExplicitNull_NormalizedToEmptyMap()
+        {
+            // десериализатор кладёт явный null поверх инициализатора — тот же NRE
+            File.WriteAllText(ConfigPath,
+                "{\n  \"theme\": \"maya\",\n  \"projectRootOcio\": null\n}");
+
+            var loaded = new ConfigManager(_dir).Load();
+
+            Assert.NotNull(loaded.ProjectRootOcio);
+            Assert.Empty(loaded.ProjectRootOcio);
+        }
+
+        [Fact]
         public void Load_EmptyOcioPath_FixedFromBaseDirectoryAndPersisted()
         {
             // регресс: сидинг без ocio рядом с exe дал Path = null, NormalizePaths его

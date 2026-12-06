@@ -507,6 +507,51 @@ namespace FLOMASTER.ViewModels
             OpenProjectFileWith(preset, last.FilePath);
         }
 
+        /// <summary>Мапа OCIO-оверрайдов корней (путь → имя конфига) — для UI/ребилда маркеров.</summary>
+        public Dictionary<string, string> ProjectRootOcio => _config.ProjectRootOcio;
+
+        /// <summary>Назначенный корню OCIO-конфиг (null — нет оверрайда).</summary>
+        public string? GetProjectRootOcio(string root)
+        {
+            _config.ProjectRootOcio ??= new(); // гард: конфиг без поля/с null (свежая установка)
+            return root != null && _config.ProjectRootOcio.TryGetValue(root, out var v) && !string.IsNullOrEmpty(v)
+                ? v : null;
+        }
+
+        /// <summary>Назначить/снять OCIO-оверрайд корня (null/пусто — снять).</summary>
+        public void SetProjectRootOcio(string root, string? ocioName)
+        {
+            if (string.IsNullOrEmpty(root)) return;
+            _config.ProjectRootOcio ??= new(); // гард: конфиг без поля/с null (свежая установка)
+            if (string.IsNullOrEmpty(ocioName)) _config.ProjectRootOcio.Remove(root);
+            else _config.ProjectRootOcio[root] = ocioName;
+            _store.Save(_config);
+            OnPropertyChanged(nameof(ProjectRootOcio)); // маркер на чипе корня перестраивается
+        }
+
+        /// <summary>OCIO-оверрайд корня при открытии файла: самый глубокий корень с назначением,
+        /// переключение ДО запуска. Возвращает фрагмент статуса либо null (нет/битый/уже тот).</summary>
+        private string? ApplyProjectRootOcio(string filePath)
+        {
+            _config.ProjectRootOcio ??= new(); // гард: конфиг без поля/с null (свежая установка)
+            var root = UiHelper.FindDeepestProjectRoot(filePath, _config.ProjectRootOcio.Keys);
+            if (root == null) return null;
+            var name = _config.ProjectRootOcio[root];
+            var cfg = OcioConfigs.FirstOrDefault(o => o.Name == name);
+            if (cfg == null)
+            {
+                // битая запись (конфиг удалён) — молча игнорируем, только варнинг в лог
+                Logger.Log("OCIO", $"Project root override: config '{name}' not found for '{root}'", "warn");
+                return null;
+            }
+            if (SelectedOcio?.Name == cfg.Name) return null;
+            SelectedOcio = cfg;
+            var project = Path.GetFileName(UiHelper.NormalizePath(root));
+            var msg = $"OCIO switched to {cfg.Name} for project {project}";
+            Logger.Log("OCIO", msg, "info");
+            return msg;
+        }
+
         /// <summary>Мета размер/дата в строках Projects (APPEARANCE).</summary>
         public bool ProjectFileDetailsEnabled
         {
@@ -1225,6 +1270,8 @@ namespace FLOMASTER.ViewModels
         public void OpenProjectFile(string filePath)
         {
             if (!File.Exists(filePath)) { StatusText = "File not found"; return; }
+            var ocioSwitch = ApplyProjectRootOcio(filePath); // оверрайд корня — ДО запуска
+
             // маршрутизация по расширению: .spp уходит в Painter, .blend — в Blender
             var target = FindPresetForExtension(Presets, filePath);
             var routed = target != null && !ReferenceEquals(target, SelectedPreset);
@@ -1251,9 +1298,10 @@ namespace FLOMASTER.ViewModels
                 Logger.Log(target.Name, target.Exe, SelectedOcio?.Name ?? "", $"open: {filePath}");
                 AddRecentFile(filePath);
                 RecordLaunch(target.Name, SelectedOcio?.Name, filePath);
-                StatusText = routed
+                StatusText = (routed
                     ? $"Opened: {Path.GetFileName(filePath)} → {target.Name}"
-                    : $"Opened: {Path.GetFileName(filePath)}";
+                    : $"Opened: {Path.GetFileName(filePath)}")
+                    + (ocioSwitch == null ? "" : $" · {ocioSwitch}");
             }
             catch (Exception ex)
             {
@@ -1268,6 +1316,7 @@ namespace FLOMASTER.ViewModels
         {
             if (target == null || !File.Exists(target.Exe)) { StatusText = "App not found"; return; }
             if (!File.Exists(filePath)) { StatusText = "File not found"; return; }
+            var ocioSwitch = ApplyProjectRootOcio(filePath); // оверрайд корня — ДО запуска
             try
             {
                 var psi = new ProcessStartInfo { FileName = target.Exe, UseShellExecute = false, Arguments = target.CombineArgs($"\"{filePath}\"") };
@@ -1279,7 +1328,8 @@ namespace FLOMASTER.ViewModels
                 Logger.Log(target.Name, target.Exe, SelectedOcio?.Name ?? "", $"open: {filePath}");
                 AddRecentFile(filePath);
                 RecordLaunch(target.Name, SelectedOcio?.Name, filePath);
-                StatusText = $"Opened: {Path.GetFileName(filePath)} → {target.Name}";
+                StatusText = $"Opened: {Path.GetFileName(filePath)} → {target.Name}"
+                    + (ocioSwitch == null ? "" : $" · {ocioSwitch}");
             }
             catch (Exception ex)
             {
@@ -1293,6 +1343,7 @@ namespace FLOMASTER.ViewModels
             if (!File.Exists(filePath)) { StatusText = "File not found"; RefreshRecentFiles(); return; }
             if (SelectedPreset == null) { StatusText = "Select an app first"; return; }
             if (!File.Exists(SelectedPreset.Exe)) { StatusText = "App not found"; return; }
+            var ocioSwitch = ApplyProjectRootOcio(filePath); // оверрайд корня — ДО запуска
             var ocio = SelectedOcio;
             var psi = new ProcessStartInfo { FileName = SelectedPreset.Exe, Arguments = $"\"{filePath}\"", UseShellExecute = false };
             var cwd = Path.GetDirectoryName(filePath);
@@ -1301,7 +1352,8 @@ namespace FLOMASTER.ViewModels
             Process.Start(psi);
             Logger.Log(SelectedPreset.Name, SelectedPreset.Exe, ocio?.Name ?? "", $"open: {filePath}");
             RecordLaunch(SelectedPreset.Name, ocio?.Name, filePath);
-            StatusText = $"Opened: {Path.GetFileName(filePath)}";
+            StatusText = $"Opened: {Path.GetFileName(filePath)}"
+                + (ocioSwitch == null ? "" : $" · {ocioSwitch}");
         }
 
         private void AddQuickCommand(string cmd)

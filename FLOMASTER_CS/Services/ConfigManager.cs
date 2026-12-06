@@ -76,6 +76,10 @@ namespace FLOMASTER.Services
                     return GetDefault();
                 }
 
+                // свежая установка / миграция: поля projectRootOcio может не быть,
+                // десериализатор может принести явный null — нормализуем до пустой мапы
+                config.ProjectRootOcio ??= new();
+
                 if (NormalizePaths(config) | NormalizeNames(config)) Save(config); // починенные пути/имена персистятся
                 Logger.Log("Config", $"Loaded: {config.Presets.Count} presets, theme={config.Theme}", "info");
                 return config;

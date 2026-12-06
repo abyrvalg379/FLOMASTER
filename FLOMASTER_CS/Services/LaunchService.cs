@@ -42,9 +42,9 @@ namespace FLOMASTER.Services
                     variantPath = _ocio.BuildVariant(ocio.Path, roleOverrides, presetName);
                 _ocio.ApplyOcio(psi, ocio, exePath, variantPath);
 
-                // env профиля поверх системного окружения (UseShellExecute=false делает словарь писабельным)
-                foreach (var (key, value) in ParseEnv(env))
-                    psi.EnvironmentVariables[key] = value;
+                // env профиля поверх системного окружения ДОЧЕРНЕГО процесса (UseShellExecute=false
+                // делает словарь писабельным; собственное окружение FLOMASTER не трогаем)
+                ApplyEnv(psi, env);
 
                 Process.Start(psi);
                 return null;
@@ -52,6 +52,25 @@ namespace FLOMASTER.Services
             catch (Exception ex)
             {
                 return ex.Message;
+            }
+        }
+
+        /// <summary>Append-семантика Houdini: «&» в значении = текущее значение переменной
+        /// (пустое — схлопывается); несколько «&» заменяются все; без «&» — полная замена.</summary>
+        public static string ExpandEnvValue(string value, string? current)
+        {
+            value ??= "";
+            return value.Contains('&') ? value.Replace("&", current ?? "") : value;
+        }
+
+        /// <summary>Применение env к ProcessStartInfo ДО запуска (юнит-тестируемо, без процесса):
+        /// строки envText поверх унаследованного окружения psi, с &-семантикой.</summary>
+        public static void ApplyEnv(ProcessStartInfo psi, string envText)
+        {
+            foreach (var (key, value) in ParseEnv(envText))
+            {
+                string? current = psi.EnvironmentVariables.ContainsKey(key) ? psi.EnvironmentVariables[key] : null;
+                psi.EnvironmentVariables[key] = ExpandEnvValue(value, current);
             }
         }
 

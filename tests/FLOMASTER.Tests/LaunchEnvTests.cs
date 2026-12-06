@@ -50,5 +50,40 @@ namespace FLOMASTER.Tests
             Assert.Empty(LaunchService.ParseEnv(""));
             Assert.Empty(LaunchService.ParseEnv(null!));
         }
+
+        [Fact]
+        public void ExpandEnvValue_AppendMarkerReplacesWithCurrent()
+        {
+            // конвенция Houdini: «&» = текущее значение процесса-родителя
+            Assert.Equal(@"D:\tools;C:\old", LaunchService.ExpandEnvValue(@"D:\tools;&", @"C:\old"));
+            Assert.Equal(@"C:\old;D:\tools", LaunchService.ExpandEnvValue(@"&;D:\tools", @"C:\old")); // в середине
+            Assert.Equal("aXbXc", LaunchService.ExpandEnvValue("a&b&c", "X")); // несколько & — все
+            Assert.Equal("only", LaunchService.ExpandEnvValue("only", @"C:\old")); // без & — полная замена
+        }
+
+        [Fact]
+        public void ExpandEnvValue_EmptyCurrent_CollapsesMarker()
+        {
+            Assert.Equal(@"D:\tools;", LaunchService.ExpandEnvValue(@"D:\tools;&", null));
+            Assert.Equal("", LaunchService.ExpandEnvValue("&", ""));
+        }
+
+        [Fact]
+        public void ApplyEnv_WritesChildEnvironment_WithoutRealProcess()
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo { FileName = "app.exe", UseShellExecute = false };
+            psi.EnvironmentVariables["HOUDINI_PATH"] = @"C:\old";
+            LaunchService.ApplyEnv(psi, "HOUDINI_PATH=D:\\tools;&\nNEW_VAR=x");
+            Assert.Equal(@"D:\tools;C:\old", psi.EnvironmentVariables["HOUDINI_PATH"]);
+            Assert.Equal("x", psi.EnvironmentVariables["NEW_VAR"]);
+        }
+
+        [Fact]
+        public void ApplyEnv_FreshVarWithMarker_MarkerCollapses()
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo { FileName = "app.exe", UseShellExecute = false };
+            LaunchService.ApplyEnv(psi, "FRESH=a&b");
+            Assert.Equal("ab", psi.EnvironmentVariables["FRESH"]);
+        }
     }
 }
