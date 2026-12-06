@@ -138,5 +138,43 @@ namespace FLOMASTER.Tests
             Assert.Equal(420, fromJunk.Width);
             Assert.Equal(UiHelper.ComputeCompactBounds(wa), UiHelper.ResolveCompactBounds(null, areas, wa));
         }
+
+        [Fact]
+        public void VersionGroupKey_And_Number()
+        {
+            // стем без _vNNN + расширение, регистр не важен; одиночный файл без _vNNN — без группы
+            Assert.Equal("name.blend", UiHelper.VersionGroupKey("name_v012.blend"));
+            Assert.Equal("name.blend", UiHelper.VersionGroupKey("NAME_V001.BLEND"));
+            Assert.Equal("shot.ma", UiHelper.VersionGroupKey("shot_v003.ma"));
+            Assert.Null(UiHelper.VersionGroupKey("readme.txt"));
+            Assert.Equal(12, UiHelper.VersionNumber("name_v012.blend"));
+            Assert.Equal(1, UiHelper.VersionNumber("name_v001.blend"));
+            Assert.Equal(0, UiHelper.VersionNumber("readme.txt"));
+        }
+
+        [Fact]
+        public void VersionGroupKey_MidNameSegment_OwnerConvention()
+        {
+            // конвенция владельца: версия в середине имени, юзер-суффикс после
+            Assert.Equal("ovfx_w03_roto_mkovalev.nk", UiHelper.VersionGroupKey("ovfx_w03_roto_v008_mkovalev.nk"));
+            Assert.Equal(8, UiHelper.VersionNumber("ovfx_w03_roto_v008_mkovalev.nk"));
+            // юзеры одного шота — отдельные группы (стем несёт юзер-суффикс)
+            Assert.NotEqual(
+                UiHelper.VersionGroupKey("ovfx_w03_roto_v008_mkovalev.nk"),
+                UiHelper.VersionGroupKey("ovfx_w03_roto_v002_akrasnovitskii.nk"));
+            // а версии одного юзера — одна группа
+            Assert.Equal(
+                UiHelper.VersionGroupKey("ovfx_w03_roto_v008_mkovalev.nk"),
+                UiHelper.VersionGroupKey("ovfx_w03_roto_v007_mkovalev.nk"));
+        }
+
+        [Fact]
+        public void VersionGroupKey_BorderCases_NotVersions()
+        {
+            // хвостовые буквы после цифр и v в начале имени — не версии (как и раньше)
+            Assert.Null(UiHelper.VersionGroupKey("shot_v003draft.ma"));
+            Assert.Null(UiHelper.VersionGroupKey("v003_scene.ma"));
+            Assert.Equal(0, UiHelper.VersionNumber("shot_v003draft.ma"));
+        }
     }
 }

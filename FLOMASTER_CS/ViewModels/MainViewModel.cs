@@ -164,16 +164,7 @@ namespace FLOMASTER.ViewModels
             ToggleNotesCommand = new RelayCommand(_ => UpdateNotesVisible = !UpdateNotesVisible, _ => HasUpdateNotes);
             OpenFullNotesCommand = new RelayCommand(_ => OpenFullNotes(), _ => UpdateHtmlUrl != null);
             ClearRecentCommand = new RelayCommand(_ => ClearRecentFiles());
-            TogglePinProjectFileCommand = new RelayCommand<string>(file =>
-            {
-                if (file == null) return;
-                var pinned = _config.PinnedProjectFiles.Contains(file);
-                if (pinned) _config.PinnedProjectFiles.Remove(file);
-                else _config.PinnedProjectFiles.Insert(0, file);
-                _store.Save(_config);
-                SyncPinnedProjectFiles();
-                StatusText = pinned ? "Unpinned" : $"Pinned: {Path.GetFileName(file)}";
-            });
+            TogglePinProjectFileCommand = new RelayCommand<string>(TogglePinProjectFile);
             DeletePresetCommand = new RelayCommand<Preset>(preset =>
             {
                 if (preset == null) return;
@@ -417,6 +408,103 @@ namespace FLOMASTER.ViewModels
             _config.CompactWidth = width;
             _config.CompactHeight = height;
             _store.Save(_config);
+        }
+
+        // ============ RESUME + OCIO-ОВЕРРАЙДЫ КОРНЕЙ ============
+
+        /// <summary>Resume-чип виден: есть запись LastLaunch и чип не выключен в BEHAVIOUR.</summary>
+        public bool ResumeVisible => _config.ShowResumeChip && _config.LastLaunch != null;
+
+        /// <summary>Подпись чипа: «Resume: Maya · shot_010_v012.ma» (без файла — имя OCIO).</summary>
+        public string ResumeLabel
+        {
+            get
+            {
+                var l = _config.LastLaunch;
+                if (l == null) return "";
+                var tail = string.IsNullOrEmpty(l.FilePath) ? l.OcioName : Path.GetFileName(l.FilePath);
+                return $"Resume: {l.PresetName} · {tail}";
+            }
+        }
+
+        /// <summary>Имя пресета последнего запуска — для иконки Resume-чипа.</summary>
+        public string LastLaunchPresetName => _config.LastLaunch?.PresetName ?? "";
+
+        /// <summary>Показывать Resume-чип (BEHAVIOUR); выкл — чип скрыт, запись LastLaunch живёт.</summary>
+        public bool ShowResumeChip
+        {
+            get => _config.ShowResumeChip;
+            set
+            {
+                _config.ShowResumeChip = value;
+                _store.Save(_config);
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ResumeVisible));
+            }
+        }
+
+        /// <summary>Запись последнего запуска — только после успешного Process.Start И только
+        /// полноценного (с файлом). Деградированный app-only запуск приложение поднимает,
+        /// но запись не трогает — чип «возврата к работе» переживает пропадание файла
+        /// (решение владельца, вариант B).</summary>
+        public void RecordLaunch(string presetName, string? ocioName, string? filePath)
+        {
+            if (string.IsNullOrEmpty(filePath)) return;
+            _config.LastLaunch = new LastLaunchInfo
+            {
+                PresetName = presetName,
+                OcioName = ocioName ?? "",
+                FilePath = filePath,
+                Timestamp = DateTime.Now
+            };
+            _store.Save(_config);
+            OnPropertyChanged(nameof(ResumeVisible));
+            OnPropertyChanged(nameof(ResumeLabel));
+        }
+
+        /// <summary>Resume: восстановить связку (app + OCIO + файл) и запустить.
+        /// Файл удалён — запуск без файла; конфиг удалён — No OCIO + предупреждение.</summary>
+        public void ResumeLastLaunch()
+        {
+            var last = _config.LastLaunch;
+            if (last == null) return;
+            var preset = Presets.FirstOrDefault(p => p.Name == last.PresetName);
+            if (preset == null)
+            {
+                StatusText = $"Resume: app '{last.PresetName}' not found";
+                Logger.Log("Resume", $"app '{last.PresetName}' not found", "warn");
+                return;
+            }
+
+            SelectedPreset = preset;
+            string warn = "";
+            if (!string.IsNullOrEmpty(last.OcioName))
+            {
+                var ocio = OcioConfigs.FirstOrDefault(o => o.Name == last.OcioName);
+                if (ocio != null) SelectedOcio = ocio;
+                else
+                {
+                    // конфиг удалён — No OCIO + предупреждение (реальный кейс: удалили ocio-папку)
+                    var noOcio = OcioConfigs.FirstOrDefault(o => o.IsNoOcio);
+                    if (noOcio != null) SelectedOcio = noOcio;
+                    warn = $" — OCIO '{last.OcioName}' not found, using No OCIO";
+                    Logger.Log("Resume", $"OCIO '{last.OcioName}' not found, falling back to No OCIO", "warn");
+                }
+            }
+
+            if (!string.IsNullOrEmpty(last.FilePath) && !File.Exists(last.FilePath))
+            {
+                LaunchCommand.Execute(null);
+                StatusText = "file missing, launching app only" + warn;
+                return;
+            }
+            if (string.IsNullOrEmpty(last.FilePath))
+            {
+                LaunchCommand.Execute(null);
+                if (warn != "") StatusText += warn;
+                return;
+            }
+            OpenProjectFileWith(preset, last.FilePath);
         }
 
         /// <summary>Мета размер/дата в строках Projects (APPEARANCE).</summary>
@@ -855,12 +943,17 @@ namespace FLOMASTER.ViewModels
             if (hint != "") StatusText += " — " + hint;
 
             // Add to recent if file opened
+            string? openedFile = null;
             if (!string.IsNullOrEmpty(args) && args.Contains("\""))
             {
                 var match = System.Text.RegularExpressions.Regex.Match(args, "\"([^\"]+)\"");
                 if (match.Success && File.Exists(match.Groups[1].Value))
-                    AddRecentFile(match.Groups[1].Value);
+                {
+                    openedFile = match.Groups[1].Value;
+                    AddRecentFile(openedFile);
+                }
             }
+            RecordLaunch(SelectedPreset.Name, SelectedOcio?.Name, openedFile); // успешный старт с файлом — Resume-чип
         }
 
         /// <summary>Подсказка, когда у выбранного конфига нет файла: DCC уйдёт без OCIO молча (реальный кейс).
@@ -1116,10 +1209,22 @@ namespace FLOMASTER.ViewModels
             catch (Exception ex) { StatusText = $"Shortcut error: {ex.Message}"; }
         }
 
+        /// <summary>Пин файла проекта: тумблер + персист + синк коллекции (вызывается из дашборда
+        /// напрямую — команда через DataContext-прокси окна не резолвилась, клик уходил в строку).</summary>
+        public void TogglePinProjectFile(string file)
+        {
+            if (file == null) return;
+            var pinned = _config.PinnedProjectFiles.Contains(file);
+            if (pinned) _config.PinnedProjectFiles.Remove(file);
+            else _config.PinnedProjectFiles.Insert(0, file);
+            _store.Save(_config);
+            SyncPinnedProjectFiles();
+            StatusText = pinned ? "Unpinned" : $"Pinned: {Path.GetFileName(file)}";
+        }
+
         public void OpenProjectFile(string filePath)
         {
             if (!File.Exists(filePath)) { StatusText = "File not found"; return; }
-
             // маршрутизация по расширению: .spp уходит в Painter, .blend — в Blender
             var target = FindPresetForExtension(Presets, filePath);
             var routed = target != null && !ReferenceEquals(target, SelectedPreset);
@@ -1145,6 +1250,7 @@ namespace FLOMASTER.ViewModels
 
                 Logger.Log(target.Name, target.Exe, SelectedOcio?.Name ?? "", $"open: {filePath}");
                 AddRecentFile(filePath);
+                RecordLaunch(target.Name, SelectedOcio?.Name, filePath);
                 StatusText = routed
                     ? $"Opened: {Path.GetFileName(filePath)} → {target.Name}"
                     : $"Opened: {Path.GetFileName(filePath)}";
@@ -1172,6 +1278,7 @@ namespace FLOMASTER.ViewModels
                 SelectedPreset = target; // видно в интерфейсе, чем открыли
                 Logger.Log(target.Name, target.Exe, SelectedOcio?.Name ?? "", $"open: {filePath}");
                 AddRecentFile(filePath);
+                RecordLaunch(target.Name, SelectedOcio?.Name, filePath);
                 StatusText = $"Opened: {Path.GetFileName(filePath)} → {target.Name}";
             }
             catch (Exception ex)
@@ -1193,6 +1300,7 @@ namespace FLOMASTER.ViewModels
             _ocio.ApplyOcio(psi, ocio, SelectedPreset.Exe);
             Process.Start(psi);
             Logger.Log(SelectedPreset.Name, SelectedPreset.Exe, ocio?.Name ?? "", $"open: {filePath}");
+            RecordLaunch(SelectedPreset.Name, ocio?.Name, filePath);
             StatusText = $"Opened: {Path.GetFileName(filePath)}";
         }
 

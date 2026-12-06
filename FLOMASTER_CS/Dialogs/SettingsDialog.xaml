@@ -292,6 +292,8 @@
                                    Margin="0,0,0,10"/>
                         <CheckBox Style="{StaticResource DlgCheck}" Content="Dashboard on top" IsChecked="{Binding OverlayTopmost}"
                                   ToolTip="The dashboard stays above other windows"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="Show Resume chip" IsChecked="{Binding ShowResumeChip}"
+                                  ToolTip="Resume chip launches the last session (app + OCIO + file); the launch is still recorded when hidden"/>
                         <TextBlock Text="SEARCH" Style="{StaticResource DlgHeader}"/>
                         <CheckBox Style="{StaticResource DlgCheck}" Content="Search box enabled" IsChecked="{Binding SearchEnabled}"
                                   ToolTip="Search bar in the dashboard; Ctrl+K focuses it"/>

@@ -433,6 +433,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
@@ -479,6 +480,20 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <!-- Resume: последний запуск (app + OCIO + файл) — строка под поиском, гасится целиком -->
+            <Button x:Name="ResumeChip" Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
+                    HorizontalAlignment="Left" Style="{StaticResource ChipButtonStyle}" Height="28"
+                    MaxWidth="{Binding ActualWidth, ElementName=SearchBand}"
+                    Click="ResumeChip_Click"
+                    Visibility="{Binding ResumeVisible, Converter={StaticResource BoolToVis}}"
+                    ToolTip="Restore the last launch (app + OCIO + file)">
+                <StackPanel Orientation="Horizontal">
+                    <Image Source="{Binding ResumeIcon}" Width="16" Height="16"
+                           RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding ResumeLabel}" Margin="8,0,0,0" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" FontSize="11.5"/>
+                </StackPanel>
+            </Button>
         </Grid>
 
         <!-- Колонки без внешнего скролла: скроллы у колонок, рамки растягиваются до футера -->
@@ -744,9 +759,19 @@
                             <ItemsControl x:Name="ProjectFilesList" ItemsSource="{Binding ProjectFileTiles}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Button Style="{StaticResource RowButtonStyle}" Click="Tile_Click" Tag="{Binding}"
+                                        <Button Click="Tile_Click" Tag="{Binding}"
                                                 ToolTip="{Binding Hint}"
                                                 Visibility="{Binding TileVisibility}">
+                                            <Button.Style>
+                                                <!-- член группы версий — лёгкий отступ от основной строки -->
+                                                <Style TargetType="Button" BasedOn="{StaticResource RowButtonStyle}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsGroupMember}" Value="True">
+                                                            <Setter Property="Margin" Value="18,0,0,0"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto"/>
@@ -755,23 +780,40 @@
                                                     <ColumnDefinition Width="Auto"/>
                                                     <ColumnDefinition Width="Auto"/>
                                                 </Grid.ColumnDefinitions>
-                                                <!-- тип файла: пилюля с расширением (текстовый префикс-дубль убран) -->
-                                                <Border Grid.Column="0" CornerRadius="4" BorderThickness="1"
-                                                        BorderBrush="{DynamicResource AccentBrush}" Padding="5,1"
-                                                        VerticalAlignment="Center" Margin="0,0,12,0">
-                                                    <TextBlock Text="{Binding Badge}" FontSize="9.5" FontFamily="Consolas"
-                                                               Foreground="{DynamicResource DimBrush}"/>
-                                                </Border>
+                                                <!-- chevron группы версий + тип файла: пилюля с расширением -->
+                                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Button Style="{StaticResource MiniButtonStyle}" Width="22" Height="22" Padding="0"
+                                                            Click="VersionGroupToggle_Click"
+                                                            Visibility="{Binding IsGroupMain, Converter={StaticResource BoolToVis}}"
+                                                            ToolTip="Show/hide other versions">
+                                                        <TextBlock Text="{Binding GroupChevron}" FontFamily="Segoe MDL2 Assets" FontSize="10"
+                                                                   Foreground="{DynamicResource DimBrush}"/>
+                                                    </Button>
+                                                    <Border CornerRadius="4" BorderThickness="1"
+                                                            BorderBrush="{DynamicResource AccentBrush}" Padding="5,1"
+                                                            VerticalAlignment="Center" Margin="0,0,12,0">
+                                                        <TextBlock Text="{Binding Badge}" FontSize="9.5" FontFamily="Consolas"
+                                                                   Foreground="{DynamicResource DimBrush}"/>
+                                                    </Border>
+                                                </StackPanel>
                                                 <!-- имя целиком, без многоточия: перенос при длинном имени;
                                                      хвост _vNNN — акцентом (подсветка версии, APPEARANCE) -->
                                                 <TextBlock Grid.Column="1" FontSize="12"
                                                            FontFamily="Consolas" TextWrapping="Wrap">
                                                     <Run Text="{Binding NameHead}"/><Run Text="{Binding NameVersion}" Foreground="{DynamicResource AccentBrush}"/><Run Text="{Binding NameExt}"/>
                                                 </TextBlock>
-                                                <!-- мета размер·дата (APPEARANCE): dim, nowrap, прижата вправо -->
-                                                <TextBlock Grid.Column="2" Text="{Binding Meta}" FontSize="10.5" FontFamily="Consolas"
-                                                           Foreground="{DynamicResource DimBrush}" VerticalAlignment="Center"
-                                                           TextWrapping="NoWrap" Margin="12,0,0,0"/>
+                                                <!-- мета размер·дата (APPEARANCE) + счётчик скрытых версий группы -->
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Meta}" FontSize="10.5" FontFamily="Consolas"
+                                                               Foreground="{DynamicResource DimBrush}" VerticalAlignment="Center"
+                                                               TextWrapping="NoWrap" Margin="12,0,0,0"/>
+                                                    <Button Content="{Binding GroupLabel}" Style="{StaticResource MiniButtonStyle}"
+                                                            Height="22" MinWidth="0" Padding="6,0" FontSize="10.5"
+                                                            Click="VersionGroupToggle_Click"
+                                                            Visibility="{Binding IsGroupMain, Converter={StaticResource BoolToVis}}"
+                                                            Foreground="{DynamicResource AccentBrush}"
+                                                            ToolTip="Show/hide other versions"/>
+                                                </StackPanel>
                                                 <TextBlock Grid.Column="3" Text="&#xE718;" FontFamily="Segoe MDL2 Assets" FontSize="11"
                                                            Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"
                                                            Margin="10,0,10,0" Visibility="{Binding IsPinned, Converter={StaticResource BoolToVis}}"
@@ -779,8 +821,7 @@
                                                 <Button Grid.Column="4" Content="&#xE718;" FontFamily="Segoe MDL2 Assets" FontSize="11"
                                                         Style="{StaticResource MiniButtonStyle}" Width="26" Height="22" Padding="0"
                                                         Foreground="{DynamicResource DimBrush}" Margin="0,0,4,0"
-                                                        Command="{Binding DataContext.TogglePinProjectFileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                        CommandParameter="{Binding Payload}"
+                                                        Click="TogglePin_Click" Tag="{Binding Payload}"
                                                         ToolTip="Pin to top / unpin"/>
                                             </Grid>
                                         </Button>

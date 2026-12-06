@@ -120,6 +120,12 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- Имя объекта в комбобоксах: DisplayMemberPath не работает с кастомным
+             шаблоном ComboBox (селект-бокс показывал ToString() — FLOMASTER.Models.*),
+             поэтому явный ItemTemplate -->
+        <DataTemplate x:Key="NameItemTemplate">
+            <TextBlock Text="{Binding Name}"/>
+        </DataTemplate>
 </Window.Resources>
     <Grid>
         <Grid.RowDefinitions>
@@ -141,9 +147,9 @@
             <TextBlock Text="PROFILE NAME" Style="{StaticResource DlgLabel}"/>
             <TextBox x:Name="NameBox"/>
             <TextBlock Style="{StaticResource DlgLabel}" Text="APPLICATION"/>
-            <ComboBox x:Name="PresetCombo" DisplayMemberPath="Name"/>
+            <ComboBox x:Name="PresetCombo" ItemTemplate="{StaticResource NameItemTemplate}"/>
             <TextBlock Text="OCIO CONFIG" Style="{StaticResource DlgLabel}"/>
-            <ComboBox x:Name="OcioCombo" DisplayMemberPath="Name"
+            <ComboBox x:Name="OcioCombo" ItemTemplate="{StaticResource NameItemTemplate}"
                       ToolTip="The profile launches with this color configuration"/>
             <TextBlock Text="ARGUMENTS (OPTIONAL)" Style="{StaticResource DlgLabel}"/>
             <TextBox x:Name="ArgsBox" ToolTip="Command-line arguments appended at launch"/>

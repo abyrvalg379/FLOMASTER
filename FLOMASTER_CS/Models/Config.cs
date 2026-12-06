@@ -118,6 +118,14 @@ namespace FLOMASTER.Models
         public double CompactWidth { get; set; } = 0;
         public double CompactHeight { get; set; } = 0;
 
+        /// <summary>Последний успешный запуск (Resume-чип). null — запусков ещё не было;
+        /// в конфиг не пишется (WhenWritingNull) — свежая установка без «null»-шума.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public LastLaunchInfo? LastLaunch { get; set; }
+
+        /// <summary>Показывать Resume-чип в дашборде (запись LastLaunch идёт и при выкл).</summary>
+        public bool ShowResumeChip { get; set; } = true;
+
         /// <summary>Мета размер/дата в строках Projects дашборда.</summary>
         public bool ProjectFileDetailsEnabled { get; set; } = true;
 
@@ -228,6 +236,16 @@ namespace FLOMASTER.Models
         // Переменные окружения профиля: «KEY=VALUE», строка на переменную. Мержится поверх
         // системного env при запуске профиля; пусто = ничего не трогать. Едет в синк вместе с профилем.
         public string Env { get; set; } = "";
+    }
+
+    /// <summary>Слепок последнего успешного запуска — источник Resume-чипа.</summary>
+    public class LastLaunchInfo
+    {
+        public string PresetName { get; set; } = "";
+        public string OcioName { get; set; } = "";
+        /// <summary>Файл, с которым запускался (null — запуск был без файла).</summary>
+        public string? FilePath { get; set; }
+        public DateTime Timestamp { get; set; }
     }
 
     public class ThemeColors

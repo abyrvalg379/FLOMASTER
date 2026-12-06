@@ -71,6 +71,34 @@ namespace FLOMASTER
             /// <summary>Чип «свернуть группу» при раскрытом состоянии.</summary>
             public bool IsCollapseChip { get; set; }
 
+            /// <summary>Ключ группы версий (_vNNN-семейство); null — одиночный файл.</summary>
+            public string? GroupKey { get; set; }
+
+            /// <summary>Счётчик скрытых версий («(+11)»); пусто — не группа.</summary>
+            public string GroupLabel { get; set; } = "";
+
+            /// <summary>Строка-группа: основная (последняя/запиненная) версия.</summary>
+            public bool IsGroupMain { get; set; }
+
+            /// <summary>Строка-версия внутри раскрытой группы (лёгкий отступ).</summary>
+            public bool IsGroupMember { get; set; }
+
+            /// <summary>Группа раскрыта (chevron вниз). INPC — тоггл меняет иконку без ребилда.</summary>
+            public bool IsGroupExpanded
+            {
+                get => _groupExpanded;
+                set
+                {
+                    _groupExpanded = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsGroupExpanded)));
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(GroupChevron)));
+                }
+            }
+            private bool _groupExpanded;
+
+            /// <summary>Глиф chevron группы: свёрнута — вниз (E70D), раскрыта — вверх (E70E).</summary>
+            public string GroupChevron => IsGroupExpanded ? "" : "";
+
             /// <summary>Цветная точка проекта (по корню) — детерминированный hue из UiHelper.RootBrush.</summary>
             public Brush? ProjectDot { get; set; }
 
@@ -111,6 +139,10 @@ namespace FLOMASTER
         // компакт-виджет: то же окно, сжатое в полосу у правого края (аккордеон = narrow-режим)
         private bool _compact;
 
+        // сессионное раскрытие групп версий PROJECTS; _searchFlat — поиск показывает группы плоско
+        private readonly HashSet<string> _expandedVersions = new(StringComparer.OrdinalIgnoreCase);
+        private bool _searchFlat;
+
         /// <summary>Компакт-форма активна (узкое окно у края); false — полноэкранный дашборд.</summary>
         public bool CompactMode => _compact;
 
@@ -122,6 +154,18 @@ namespace FLOMASTER
         /// <summary>Подсказка кнопки формы — следует за видимым состоянием (компакт ↔ полный вид).</summary>
         public string FormSwitchTooltip =>
             (_compact && WindowState == WindowState.Normal) ? "Expand to dashboard" : "Switch to compact widget";
+
+        /// <summary>Resume-чип (прокси VM): видимость, подпись «Resume: Maya · file», иконка app.</summary>
+        public bool ResumeVisible => _vm.ResumeVisible;
+        public string ResumeLabel => _vm.ResumeLabel;
+        public ImageSource? ResumeIcon { get; private set; }
+
+        private void UpdateResumeIcon()
+        {
+            var preset = _vm.Presets.FirstOrDefault(p => p.Name == _vm.LastLaunchPresetName);
+            ResumeIcon = preset == null ? null : ExtractIcon(preset.Exe, preset.IconPath);
+            Raise(nameof(ResumeIcon));
+        }
 
         // INPC окна: живые тексты (статус/апдейт/варнинги) приходят из VM через прокси
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -144,6 +188,7 @@ namespace FLOMASTER
 
             BuildAppAndProfileTiles();
             UpdateConfigChip();
+            UpdateResumeIcon();
             RebuildRootChips();
             RebuildProjectSortChips();
             RebuildProjectFiles();
@@ -219,6 +264,12 @@ namespace FLOMASTER
                 else if (e.PropertyName == nameof(MainViewModel.NoOcioActive)) Raise(nameof(NoOcioActive));
                 else if (e.PropertyName == nameof(MainViewModel.EnLayoutEnabled)) Raise(nameof(EnLayoutEnabled));
                 else if (e.PropertyName == nameof(MainViewModel.SearchEnabled)) Raise(nameof(SearchEnabled));
+                else if (e.PropertyName == nameof(MainViewModel.ResumeVisible)) Raise(nameof(ResumeVisible));
+                else if (e.PropertyName == nameof(MainViewModel.ResumeLabel))
+                {
+                    Raise(nameof(ResumeLabel));
+                    UpdateResumeIcon();
+                }
                 else if (e.PropertyName == nameof(MainViewModel.SelectedOcio)) UpdateConfigChip(); // выбор мог смениться вне чипа (профиль, старт)
                 else if (e.PropertyName is nameof(MainViewModel.ProjectFileDetailsEnabled)
                     or nameof(MainViewModel.HighlightFileVersionEnabled))
@@ -268,6 +319,9 @@ namespace FLOMASTER
             _searchDebounce.Tick += (_, _) =>
             {
                 _searchDebounce.Stop();
+                // поиск ⇄ плоский вид групп версий: ребилд только на «переходе», не на каждый символ
+                bool flat = SearchBox.Text.Trim().Length > 0;
+                if (flat != _searchFlat) { _searchFlat = flat; RebuildProjectFiles(); }
                 ApplySearchFilter(SearchBox.Text.Trim());
             };
             SearchBox.Focus();
@@ -1145,27 +1199,105 @@ namespace FLOMASTER
             var root = _vm.SelectedBrowserRoot;
             if (string.IsNullOrEmpty(root)) return;
 
-            // pinned-first: закреплённые сверху, остальные — в текущей сортировке
-            foreach (var f in UiHelper.PinnedFirst(_vm.GetProjectFiles(root), _vm.PinnedProjectFiles))
+            var files = UiHelper.PinnedFirst(_vm.GetProjectFiles(root), _vm.PinnedProjectFiles);
+            // в поиске группы плоские (как раньше — каждая версия своей строкой)
+            bool flat = SearchBox.Text.Trim().Length > 0;
+
+            // группы версий: стем без _vNNN + расширение; только семейства из ≥2 файлов
+            var byKey = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            if (!flat)
             {
-                var pinned = _vm.PinnedProjectFiles.Contains(f);
-                var tile = new OverlayTile
+                foreach (var f in files)
                 {
-                    Title = Path.GetFileName(f),
-                    FullPath = f,
-                    Hint = f, // полный путь — в тултипе, из строки убран
-                    Badge = Path.GetExtension(f).TrimStart('.').ToLowerInvariant(),
-                    IsPinned = pinned,
-                    Payload = f
-                };
-                FillNameParts(tile, f);
-                tile.Meta = _vm.ProjectFileDetailsEnabled ? BuildFileMeta(f) : "";
-                ProjectFileTiles.Add(tile);
+                    var k = UiHelper.VersionGroupKey(Path.GetFileName(f));
+                    if (k == null) continue;
+                    if (!byKey.TryGetValue(k, out var list)) byKey[k] = list = new List<string>();
+                    list.Add(f);
+                }
+            }
+
+            // позиция группы = позиция её основной версии (запиненная — основная и едет
+            // вверх PinnedFirst'ом; иначе — максимальный номер _vNNN, не дата)
+            var emitted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var f in files)
+            {
+                var key = flat ? null : UiHelper.VersionGroupKey(Path.GetFileName(f));
+                if (key != null && byKey[key].Count >= 2)
+                {
+                    if (!emitted.Add(key)) continue; // члены размещаются под основной строкой
+                    var members = byKey[key];
+                    var main = members.FirstOrDefault(m => _vm.PinnedProjectFiles.Contains(m))
+                        ?? members.OrderByDescending(m => UiHelper.VersionNumber(Path.GetFileName(m))).First();
+                    var others = members.Where(m => !string.Equals(m, main, StringComparison.OrdinalIgnoreCase))
+                        .OrderByDescending(m => UiHelper.VersionNumber(Path.GetFileName(m)))
+                        .ToList();
+                    bool exp = _expandedVersions.Contains(key);
+                    ProjectFileTiles.Add(BuildProjectTile(main, key, $"(+{others.Count})", isGroupMain: true, isMember: false, expanded: exp));
+                    foreach (var o in others)
+                        ProjectFileTiles.Add(BuildProjectTile(o, key, "", isGroupMain: false, isMember: true, expanded: exp));
+                    continue;
+                }
+                ProjectFileTiles.Add(BuildProjectTile(f, null, "", isGroupMain: false, isMember: false, expanded: false));
             }
             ProjectFilesFrame.Visibility = ProjectFileTiles.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             ProjectsEmpty.Visibility = ProjectFileTiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             ReapplySearchFilter(); // «перестроил → перепримени»: активный фильтр не теряем
             ApplyAccordion(); // видимость секций — за аккордеоном: ребилд не должен раскрывать свёрнутое
+        }
+
+        private OverlayTile BuildProjectTile(string f, string? groupKey, string groupLabel,
+            bool isGroupMain, bool isMember, bool expanded)
+        {
+            var tile = new OverlayTile
+            {
+                Title = Path.GetFileName(f),
+                FullPath = f,
+                Hint = f, // полный путь — в тултипе, из строки убран
+                Badge = Path.GetExtension(f).TrimStart('.').ToLowerInvariant(),
+                IsPinned = _vm.PinnedProjectFiles.Contains(f),
+                Payload = f,
+                GroupKey = groupKey,
+                GroupLabel = groupLabel,
+                IsGroupMain = isGroupMain,
+                IsGroupMember = isMember,
+                IsGroupExpanded = expanded
+            };
+            FillNameParts(tile, f);
+            tile.Meta = _vm.ProjectFileDetailsEnabled ? BuildFileMeta(f) : "";
+            // член группы скрыт, пока группа свёрнута; поиск и так раскрывает (плоский режим)
+            if (isMember && !expanded) tile.TileVisibility = Visibility.Collapsed;
+            return tile;
+        }
+
+        /// <summary>Пин файла: e.Handled — клик не всплывает в кнопку-строку (иначе открытие файла);
+        /// прямой вызов VM вместо Command — биндинг через DataContext-прокси не резолвился.</summary>
+        private void TogglePin_Click(object sender, RoutedEventArgs e)
+        {
+            e.Handled = true;
+            if (sender is not FrameworkElement { DataContext: OverlayTile { Payload: string file } }) return;
+            _vm.TogglePinProjectFile(file);
+        }
+
+        /// <summary>Клик по (+N)/chevron: раскрыть/свернуть группу версий инлайн (сессионно).</summary>
+        private void VersionGroupToggle_Click(object sender, RoutedEventArgs e)
+        {
+            e.Handled = true; // не проваливается в кнопку-строку (открытие файла)
+            if (sender is not FrameworkElement { DataContext: OverlayTile { GroupKey: not null } tile }) return;
+            var key = tile.GroupKey!;
+            if (!_expandedVersions.Add(key)) _expandedVersions.Remove(key);
+            bool exp = _expandedVersions.Contains(key);
+            foreach (var t in ProjectFileTiles.Where(t => t.GroupKey == key))
+            {
+                t.IsGroupExpanded = exp;
+                if (t.IsGroupMember) t.TileVisibility = exp ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+
+        /// <summary>Resume-чип: восстановить связку последнего запуска и стартовать.</summary>
+        private void ResumeChip_Click(object sender, RoutedEventArgs e)
+        {
+            _vm.ResumeLastLaunch();
+            Close();
         }
 
         /// <summary>Части имени для рендера Runs: base + акцентный _vNNN + расширение.

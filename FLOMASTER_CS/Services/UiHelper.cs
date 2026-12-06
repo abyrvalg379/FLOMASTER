@@ -133,6 +133,36 @@ namespace FLOMASTER.Services
             return ComputeCompactBounds(defaultWorkArea, marginVertical, marginRight);
         }
 
+        /// <summary>Версионный сегмент «_vNNN»: полный сегмент в любом месте имени (конвенция
+        /// владельца: ovfx_w03_roto_v008_mkovalev.nk), ignorecase; за сегментом — разделитель
+        /// (_/.) или конец. Хвостовые буквы (shot_v003draft) и v в начале имени (v003_scene) — не версия.</summary>
+        private static readonly System.Text.RegularExpressions.Regex VersionSegmentRe =
+            new(@"_v(\d+)(?=_|\.|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase
+                | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        /// <summary>Разбор версионного имени файла: срезает ПОСЛЕДНИЙ версионный сегмент
+        /// вместе с ведущим «_» (стем включает расширение: name_v012.blend → name.blend).
+        /// null — файла без версии.</summary>
+        public static (string Stem, int Version)? ParseVersionedName(string fileName)
+        {
+            if (string.IsNullOrEmpty(fileName)) return null;
+            var name = System.IO.Path.GetFileName(fileName);
+            var matches = VersionSegmentRe.Matches(name);
+            if (matches.Count == 0) return null;
+            var m = matches[^1];
+            if (!int.TryParse(m.Groups[1].Value, out var n)) return null;
+            return (name.Remove(m.Index, m.Length), n);
+        }
+
+        /// <summary>Ключ группы версий: стем без версионного сегмента + расширение, без учёта
+        /// регистра. Разные юзер-суффиксы (_mkovalev/_akrasnovitskii) — разные ключи (группы).</summary>
+        public static string? VersionGroupKey(string fileName) =>
+            ParseVersionedName(fileName)?.Stem.ToLowerInvariant();
+
+        /// <summary>Номер версии (0 — не версионный файл).</summary>
+        public static int VersionNumber(string fileName) =>
+            ParseVersionedName(fileName)?.Version ?? 0;
+
         /// <summary>История поиска: дедуп без учёта регистра, свежий сверху, cap. Мутирует список.</summary>
         public static void PushSearchHistory(List<string> history, string query, int cap = 10)
         {
