@@ -86,7 +86,7 @@ namespace FLOMASTER.Tests
             // VM инжектит псевдо-конфиг «No OCIO» в начало списка (канон) — итого 3 записи
             Assert.Equal(3, configs.GetArrayLength());
             // settings.version: добавление к контракту — версия сборки тремя компонентами
-            Assert.Equal("2.7.1", settings.GetProperty("version").GetString());
+            Assert.Equal("2.7.2", settings.GetProperty("version").GetString());
             // VM хранит Name темы («Blender»), токены мост нормализует к ключу сам
             Assert.Equal("Blender", settings.GetProperty("theme").GetString());
         }
