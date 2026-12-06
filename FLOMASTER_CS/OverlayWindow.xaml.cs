@@ -351,9 +351,6 @@ namespace FLOMASTER
             // там же — перестройка колонок по ширине (адаптив, APPEARANCE)
             SizeChanged += (_, _) =>
             {
-                // ВРЕМЕННАЯ диагностика ресайза (FLOMASTER_TIMING=1) — снимется после замеров
-                _lastSizeChanged = DateTime.UtcNow;
-                _scPending = DateTime.UtcNow;
                 if (_inFormSwitch)
                 {
                     // программный прыжок ⇱/⇩: SetWindowPos доставляет WM_SIZE СИНХРОННО —
@@ -368,42 +365,10 @@ namespace FLOMASTER
                     ScheduleDragLayout();
                     return;
                 }
-                var sw = System.Diagnostics.Stopwatch.StartNew();
                 ComputeUpdatePanelLayout();
-                double tPanel = sw.Elapsed.TotalMilliseconds;
                 ApplyDashboardLayout();
-                double tLayout = sw.Elapsed.TotalMilliseconds;
                 ScheduleCompactSave();
-                Timing($"SC w={ActualWidth:F0} total={sw.Elapsed.TotalMilliseconds:F2}");
             };
-            System.Windows.Media.CompositionTarget.Rendering += (_, _) =>
-            {
-                if (!_timing) return; // замеры выкл — пер-кадровый хук пуст (не трогает коллекции каждый кадр)
-                var now = DateTime.UtcNow;
-                if (_lastRender != default)
-                {
-                    _renderGaps.Add((now - _lastRender).TotalMilliseconds);
-                    if (_scPending != default)
-                    {
-                        _renderSince.Add((now - _scPending).TotalMilliseconds);
-                        _scPending = default;
-                    }
-                }
-                _lastRender = now;
-            };
-            var dumpTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
-            dumpTimer.Tick += (_, _) =>
-            {
-                if (_renderGaps.Count == 0 && _renderSince.Count == 0) return;
-                var g = _renderGaps.ToArray(); Array.Sort(g);
-                var s = _renderSince.ToArray(); Array.Sort(s);
-                string gstat = g.Length > 0 ? $"gap_med={g[g.Length / 2]:F1} gap_p90={g[(int)(g.Length * 0.9)]:F1} gap_max={g[^1]:F1} over16={g.Count(x => x > 16)}" : "gap=n/a";
-                string sstat = s.Length > 0 ? $"resp_p90={s[(int)(s.Length * 0.9)]:F1} resp_max={s[^1]:F1}" : "resp=n/a";
-                Timing($"STATS frames={g.Length}/{s.Length} {gstat} {sstat}");
-                _renderGaps.Clear(); _renderSince.Clear();
-                FlushTiming(); // буфер пишется пачкой — без дискового I/O на каждый SizeChanged
-            };
-            if (_timing) dumpTimer.Start();
             Loaded += (_, _) => { ComputeUpdatePanelLayout(); ApplyDashboardLayout(); };
             // панель обновления — член семьи шторок: появление с анимацией (биндинг видимости не трогаем)
             UpdatePanel.IsVisibleChanged += (_, e) =>
@@ -518,43 +483,6 @@ namespace FLOMASTER
         /// <summary>Ширина полосы слева от грида (MaxWidth=1780, по центру). 0 — окно уже 1852.</summary>
         private double _stripWidth;
 
-        // ВРЕМЕННАЯ диагностика ресайза (снимется после замеров): FLOMASTER_TIMING=1
-        private static readonly bool _timing = Environment.GetEnvironmentVariable("FLOMASTER_TIMING") == "1";
-        private DateTime _lastRender, _lastSizeChanged, _scPending;
-        private readonly System.Collections.Generic.List<double> _renderGaps = new();
-        private readonly System.Collections.Generic.List<double> _renderSince = new();
-
-        private static readonly System.Text.StringBuilder _timingBuf = new();
-
-        private static void Timing(string msg)
-        {
-            if (!_timing) return;
-            // буфер + письмо пачкой: File.AppendAllText на каждый SizeChanged сам по себе дёргал кадры
-            _timingBuf.Append(DateTime.Now.ToString("HH:mm:ss.fff")).Append(' ').Append(msg).Append('\n');
-        }
-
-        private static void FlushTiming()
-        {
-            if (_timingBuf.Length == 0) return;
-            try
-            {
-                File.AppendAllText(Path.Combine(Path.GetTempPath(), "flomaster_resize_timing.log"), _timingBuf.ToString());
-            }
-            catch { }
-            _timingBuf.Clear();
-        }
-
-        static OverlayWindow()
-        {
-            // ВРЕМЕННО: диагностика рендера
-            try
-            {
-                File.AppendAllText(Path.Combine(Path.GetTempPath(), "flomaster_renderinfo.txt"),
-                    $"tier={System.Windows.Media.RenderCapability.Tier >> 16} mode={System.Windows.Media.RenderOptions.ProcessRenderMode}\n");
-            }
-            catch { }
-        }
-
         private void ComputeUpdatePanelLayout()
         {
             double inner = Math.Max(0, ActualWidth - 72); // Margin 36+36 контентного грида
@@ -586,9 +514,7 @@ namespace FLOMASTER
             if (mode != _layoutMode)
             {
                 _layoutMode = mode;
-                var swM = System.Diagnostics.Stopwatch.StartNew();
                 ApplyLayoutStructure(mode);
-                Timing($"  ApplyLayoutStructure mode={mode} {swM.Elapsed.TotalMilliseconds:F2}ms");
                 Raise(nameof(AccordionMode)); // компакт-плитки следуют за режимом
                 if (mode == "wide") RestoreSectionHeaders(); // live-возврат: свёртка не должна «залипать»
             }
@@ -661,11 +587,8 @@ namespace FLOMASTER
             ProjectFilesScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
             RecentScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
 
-            var sw2 = System.Diagnostics.Stopwatch.StartNew();
             ApplyAccordion(); // вид секций (аккордеон narrow / эталон wide) следует за режимом
-            double tAcc = sw2.Elapsed.TotalMilliseconds;
             UpdateSearchRowLayout(); // поиск+чипы: соседи либо перенос чипов на свою строку
-            Timing($"  ApplyDashboardLayout narrow={narrow} accordion={tAcc:F2}ms searchrow={sw2.Elapsed.TotalMilliseconds - tAcc:F2}ms");
         }
 
         // шаблоны панели плиток — создаются один раз (пересоздание на каждый проход лейаута
@@ -1079,22 +1002,10 @@ namespace FLOMASTER
                 var m = src.CompositionTarget.TransformToDevice; // DIP → физические пиксели
                 // SwpNoCopyBits: Windows не копирует старый буфер в новую область —
                 // нет «растянутого старого кадра» и лишней работы при ресайзе
-                var swSwp = System.Diagnostics.Stopwatch.StartNew();
                 SetWindowPos(handle, IntPtr.Zero,
                     (int)Math.Round(r.Left * m.M11), (int)Math.Round(r.Top * m.M22),
                     (int)Math.Round(r.Width * m.M11), (int)Math.Round(r.Height * m.M22),
                     SwpNoZOrder | SwpNoActivate | SwpNoCopyBits);
-                // ВРЕМЕННЫЙ замер (снимется после диагностики): сам примитив vs его синхронные
-                // следствия (WM_SIZE → WPF layout/рендер внутри вызова)
-                if (_inFormSwitch)
-                {
-                    try
-                    {
-                        File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "flomaster_form_switch.log"),
-                            $"    swp_native={swSwp.Elapsed.TotalMilliseconds:F1} total={swSwp.Elapsed.TotalMilliseconds:F1}\n");
-                    }
-                    catch { }
-                }
             }
             finally { _boundsLock = false; }
         }
@@ -1195,18 +1106,13 @@ namespace FLOMASTER
         private void SetCompact(bool compact)
         {
             if (_compact == compact) return;
-            // ВРЕМЕННЫЙ замер шагов ⇱/⇩ (снимется после диагностики «полсекунды мигает компакт»)
-            var swFs = System.Diagnostics.Stopwatch.StartNew();
-            double tSave, tMut, tLayout, tBounds, tFinish;
             if (_compact) TrySaveCompactBounds(); // expand: СНАЧАЛА сохранить текущие компактные bounds
-            tSave = swFs.Elapsed.TotalMilliseconds;
             _compact = compact;
             WindowState = WindowState.Normal; // форма живёт в Normal; maximize — системная, не форма
             Raise(nameof(CompactMode));
             Raise(nameof(FormSwitchIcon));
             Raise(nameof(FormSwitchTooltip));
             _ui?.OnOverlayFormChanged(_compact);
-            tMut = swFs.Elapsed.TotalMilliseconds;
 
             // Контент готовится ДО смены геометрии (режим фиксирован), геометрия прыгает одним
             // атомарным кадром — после прыжка мутаций дерева нет. «Пружины» (snap к монитору,
@@ -1221,7 +1127,6 @@ namespace FLOMASTER
             {
                 _layoutModeOverride = _compact ? "narrow" : "wide";
                 ApplyDashboardLayout(); // контент готов ДО геометрии
-                tLayout = swFs.Elapsed.TotalMilliseconds;
                 var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
                 // скрываем НАТИВНО (HWND): WPF Hide()/Visibility гасит render — AnimateWindow
                 // показывал чёрный пустой буфер. Visibility остаётся Visible, контент рисуется.
@@ -1237,21 +1142,10 @@ namespace FLOMASTER
             {
                 _layoutModeOverride = _compact ? "narrow" : "wide";
                 ApplyDashboardLayout(); // структура контента — ДО смены геометрии
-                tLayout = swFs.Elapsed.TotalMilliseconds;
                 ApplyFormBounds();
                 _layoutModeOverride = null;
                 FinishFormSwitch();
             }
-            tBounds = swFs.Elapsed.TotalMilliseconds;
-            tFinish = swFs.Elapsed.TotalMilliseconds;
-            try
-            {
-                File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "flomaster_form_switch.log"),
-                    $"{DateTime.Now:HH:mm:ss.fff} {(compact ? "collapse" : "expand")} " +
-                    $"save={tSave:F1} mut={tMut:F1} layout={tLayout:F1} bounds={tBounds:F1} finish={tFinish:F1} " +
-                    $"w={ActualWidth:F0}x{ActualHeight:F0}{( _vm.AnimationEnabled && IsLoaded ? " [anim]" : "")}\n");
-            }
-            catch { }
         }
 
         /// <summary>Финал перехода формы: topmost по форме, один точный layout-проход под финальную
@@ -1774,13 +1668,9 @@ namespace FLOMASTER
 
         private void UpdateSectionVisibility()
         {
-            var sw = System.Diagnostics.Stopwatch.StartNew();
             RebuildRootChips();
-            double t1 = sw.Elapsed.TotalMilliseconds;
             RebuildProjectFiles();
-            double t2 = sw.Elapsed.TotalMilliseconds;
             RebuildRecentTiles();
-            Timing($"  UpdateSectionVisibility chips={t1:F2}ms files={t2 - t1:F2}ms recent={sw.Elapsed.TotalMilliseconds - t2:F2}ms");
             ProfilesList.Visibility = _vm.Profiles.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             ProfilesEmpty.Visibility = _vm.Profiles.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
             ProfilesSection.Visibility = _vm.Profiles.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
