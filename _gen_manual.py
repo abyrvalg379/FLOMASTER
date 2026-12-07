@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-r'''FLOMASTER - Руководство пользователя (RU + EN). Генератор DOCX. Версия V2.7.2.
+r'''FLOMASTER - Руководство пользователя (RU + EN). Генератор DOCX. Версия V2.8.
 
 Хелперы стиля наследуют семейства STUKACH/LAMPOCHKA/TOCHKA,
 акцент - фирменный оранжевый FLOMASTER #E87D0D.
@@ -47,7 +47,7 @@ def _save(doc, out):
 
 def build_ru():
     ds.H1_REGISTRY.clear()
-    doc = ds.new_doc('FLOMASTER', 'Руководство пользователя', 'V2.7.2  -  WINDOWS 10/11')
+    doc = ds.new_doc('FLOMASTER', 'Руководство пользователя', 'V2.8  -  WINDOWS 10/11')
 
     p(doc, 'FLOMASTER - лаунчер для рабочих приложений трёхмерной графики: одна кнопка '
            'запускает Blender, Maya, Houdini, Nuke, DaVinci Resolve, Unreal Engine или '
@@ -143,6 +143,9 @@ def build_ru():
         'клик по профилю возвращает всю связку целиком (профили ссылаются на пресет и конфиг по имени — их правки подхватываются);',
         'крестик удаляет профиль (с подтверждением);',
         'в меню трея есть секция PROFILES — запуск профиля прямо из трея, без окна.',
+        'переменные окружения профиля — таблица KEY=VALUE (кнопка + Add или импорт .env-файла); '
+        '«&» в значении дописывает текущее значение переменной (конвенция Houdini: '
+        'HOUDINI_PATH=D:\\pipe\\houdini;&);',
     ):
         p(doc, b, bullet=True)
     p(doc, 'Типовой набор: по профилю на проект (разные OCIO-конфиги), на версию приложения, на '
@@ -159,6 +162,10 @@ def build_ru():
         'список показывает все проектные файлы корня рекурсивно, с относительными путями;',
         'клик по файлу открывает его в правильном приложении: .spp — в Substance Painter, .blend — в Blender, .hip — в Houdini (приложение подбирается по расширению, даже если в списке выбрано другое);',
         'чипы A-Z / Date / Apps в шапке секции сортируют список; повторный клик по активному Apps вращает группы софтов — все .spp (или любое другое семейство) наверху одним кликом, группы без файлов кликов не тратят;',
+        'ПКМ по чипу корня — меню проекта: цветовой конфиг для всего проекта (включается при '
+        'открытии любого файла из корня), Env… — окружение проекта (см. раздел 8), открыть корень '
+        'в проводнике, убрать корень;',
+        'ПКМ по строке файла — Open (как клик) и Reveal in Explorer;',
         'Recent — то же правило: недавние файлы переоткрываются в своих приложениях.',
     ):
         p(doc, b, bullet=True)
@@ -196,6 +203,11 @@ def build_ru():
            'Houdini (приложение подбирается по расширению, даже если в списке выбрано другое). '
            'Поддерживаются: .blend, .spp, .ma, .mb, .hip, .hipl, .hipnc, .nk. Последние открытые '
            'файлы доступны в списке Recent — клик переоткрывает их в своих приложениях.')
+    p(doc, 'Env-контекст проекта (shot-контекст): ПКМ по чипу корня → Env… — переменные '
+           'окружения применяются ко всем запускам файлов внутри корня (поверх системных, '
+           'OCIO-конфиг главнее). В значениях и аргументах раскрываются токены: %PROJECT_ROOT% — '
+           'корень проекта, %FILE% — открываемый файл, %FILE_DIR% — его папка. Статус-бар '
+           'подтверждает запуск пометкой «project env: имя_корня».')
 
     h1(doc, '9. Роли OCIO')
     p(doc, 'Панель Roles показывает, во что превращаются ключевые цветовые роли выбранного '
@@ -247,6 +259,10 @@ def build_ru():
     ], [4.6, 5.6, 6.8])
     p(doc, 'Полоса заголовка окна — собственная, в цвете темы: слева имя приложения, справа '
            'кнопки свернуть и закрыть. Перетаскивание окна — за полосу заголовка.')
+    p(doc, 'Восьмой слот — своя тема: Settings → Profiles & color → Edit custom theme… открывает '
+           'редактор с палитрой Windows, hex-полями и живым превью. Fill from theme берёт за '
+           'основу любую курируемую тему, Save & apply пишет custom_theme.json и сразу применяет '
+           'результат; незаданные цвета наследуются от базовой темы (basedOn).')
 
     h1(doc, '12. Настройки')
     p(doc, 'В маленьком окне настройки собраны в панель Settings; в дашборде — футер из трёх '
@@ -264,7 +280,8 @@ def build_ru():
         ('Auto EN keyboard layout (Houdini, Maya)', 'автопереключение на английскую раскладку при входе в Houdini/Maya (русская ломает хоткеи); Alt+Shift внутри приложения всё ещё работает'),
         ('Hotkey opens dashboard', 'что открывает хоткей: дашборд или маленькое окно'),
         ('Launcher animation', 'включить/выключить анимацию панелей'),
-        ('Default OCIO', 'конфиг по умолчанию для запусков из трея'),
+        ('Default OCIO', 'конфиг по умолчанию для запусков из трея; дефолтным может стать и встроенный конфиг (ACES 1.3 / 2.0 Studio)'),
+        ('Edit custom theme…', 'визуальный редактор своей темы: палитра, hex, превью, сохранение и применение'),
         ('Scan paths', 'дополнительные папки для автоскана'),
         ('SYNC', 'экспорт/импорт настроек для переноса на другую машину'),
         ('Shortcuts', 'ярлыки в меню Пуск и на рабочем столе'),
@@ -374,7 +391,7 @@ def build_ru():
 
 def build_en():
     ds.H1_REGISTRY.clear()
-    doc = ds.new_doc('FLOMASTER', 'User Guide', 'V2.7.2  -  WINDOWS 10/11')
+    doc = ds.new_doc('FLOMASTER', 'User Guide', 'V2.8  -  WINDOWS 10/11')
 
     p(doc, 'FLOMASTER is a launcher for 3D graphics applications: one button starts Blender, '
            'Maya, Houdini, Nuke, DaVinci Resolve, Unreal Engine or Substance Painter with a '
@@ -470,6 +487,9 @@ def build_en():
         'clicking a profile restores the whole bundle (profiles reference the preset and config by name — edits are picked up);',
         'the cross deletes a profile (with confirmation);',
         'the tray menu has a PROFILES section — launch a profile straight from the tray, no window needed.',
+        'profile environment variables — a KEY=VALUE table (the + Add button or .env import); '
+        '"&" in a value appends the current variable value (Houdini convention: '
+        'HOUDINI_PATH=D:\\pipe\\houdini;&);',
     ):
         p(doc, b, bullet=True)
     p(doc, 'A typical set: one profile per project (different OCIO configs), one per application '
@@ -483,6 +503,10 @@ def build_en():
         'add the folder where your projects live with the "+" button (a root); "−" removes the selected root;',
         'in the dashboard, "+" in PROJECTS opens the built-in folder browser: drives and folders, project folders carry an extension badge (blend, hip, ma, nk); name filter and a "project folders only" mode, clicking a file opens it in the right DCC, "+" on a row adds that folder to the roots without entering it;',
         'root chips in the dashboard are draggable: arrange them to match your workflow, the order persists;',
+        'right-clicking a root chip opens the project menu: a color config for the whole project '
+        '(applies to any file opened from the root), Env… — the project environment (see section 8), '
+        'reveal the root in Explorer, remove the root;',
+        'right-clicking a file row — Open (same as a click) and Reveal in Explorer;',
         'the list shows every project file under the root recursively, with relative paths;',
         'a click opens the file in the matching application: .spp — in Substance Painter, .blend — in Blender, .hip — in Houdini (the application is picked by extension, even if another one is selected in the list);',
         'the A-Z / Date / Apps chips in the section header sort the list; clicking the active Apps chip again rotates the app groups — all .spp files (or any other family) jump to the top in one click, groups with no files do not waste clicks;',
@@ -524,6 +548,11 @@ def build_en():
            'one is selected in the list). Supported: .blend, .spp, .ma, .mb, .hip, .hipl, .hipnc, '
            '.nk. Recently opened files are available in the Recent list — a click reopens them in '
            'their applications.')
+    p(doc, 'Project environment (shot context): right-click a root chip → Env… — environment '
+           'variables apply to all file launches inside the root (over the system environment; '
+           'the OCIO config still wins). Tokens expand in values and arguments: %PROJECT_ROOT% — '
+           'the project root, %FILE% — the opened file, %FILE_DIR% — its folder. The status bar '
+           'confirms such launches with "project env: root_name".')
 
     h1(doc, '9. OCIO roles')
     p(doc, 'The Roles panel shows what the key color roles of the selected config resolve to '
@@ -575,6 +604,10 @@ def build_en():
     ], [4.6, 5.6, 6.8])
     p(doc, 'The title strip is drawn by the launcher itself, in the theme colors: the application '
            'name on the left, minimize and close buttons on the right. Drag the window by the strip.')
+    p(doc, 'An eighth slot is your own theme: Settings → Profiles & color → Edit custom theme… '
+           'opens an editor with the Windows color picker, hex fields and a live preview. '
+           'Fill from theme starts from any curated theme, Save & apply writes custom_theme.json '
+           'and applies the result immediately; untouched colors are inherited from the basedOn theme.')
 
     h1(doc, '12. Settings')
     p(doc, 'The small window collects settings in the Settings panel; the dashboard footer groups '
@@ -592,7 +625,8 @@ def build_en():
         ('Auto EN keyboard layout (Houdini, Maya)', 'switches the keyboard to English automatically when entering Houdini/Maya (a Russian layout breaks DCC hotkeys); Alt+Shift inside the app still works'),
         ('Hotkey opens dashboard', 'what the hotkey opens: the dashboard or the small window'),
         ('Launcher animation', 'enable/disable panel animation'),
-        ('Default OCIO', 'default config for tray launches'),
+        ('Default OCIO', 'default config for tray launches; a built-in config (ACES 1.3 / 2.0 Studio) can be the default too'),
+        ('Edit custom theme…', 'visual editor of your own theme: palette, hex, preview, save and apply'),
         ('Scan paths', 'extra folders for the auto-scan'),
         ('SYNC', 'export/import settings to move them to another machine'),
         ('Shortcuts', 'Start Menu and desktop shortcuts'),
