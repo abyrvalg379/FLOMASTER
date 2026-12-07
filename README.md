@@ -38,16 +38,20 @@
 
 ---
 
-## What's New in v2.8
+## What's New in v2.9
 
-- **Project / shot context** — right-click a project root → Env…: environment variables apply to every file launched inside the root; tokens `%PROJECT_ROOT%`, `%FILE%`, `%FILE_DIR%` expand in values and command arguments
-- **Env tables for profiles** — KEY=VALUE rows with a "+ Add" button and `.env` import; the Houdini-style `&` append convention still works
-- **Custom theme editor** — Settings → Profiles & color → Edit custom theme…: Windows color picker, hex fields, live preview, basedOn inheritance; saved and applied immediately
-- **Built-in configs as default** — ACES 1.3 / 2.0 Studio can now be the default OCIO and live in profiles (tray and CLI launches included)
-- **Right-click everywhere in PROJECTS** — root chips: color config / env / reveal / remove; file rows: Open / Reveal in Explorer
-- **Durable config store** — atomic saves, a rolling `launcher_config.json.bak` and automatic recovery if the file is ever corrupted
+- **Nuke OCIO integration** — the config now goes into Nuke's own color management (a plugin script via NUKE_PATH, no env lock): the config can be switched inside the session and your own NUKE_PATH survives; toggle in Settings, off = the old env-lock mode
+- **Open in FLOMASTER** — a context-menu item in Explorer (8 project extensions) and `FLOMASTER.exe --open <file>` open a file with the full project context (root OCIO/env, tokens)
+- **Taskbar jump list** — right-click the taskbar icon: pinned and recent project files plus one-click profile launches
+- **NumLock on in DCC** — entering an application turns NumLock on (the same background guard as the auto EN layout)
+- **Preflight checks** — file launches verify the project root, free disk space and the OCIO file; problems warn in the status bar
+- **High performance power plan** — while a DCC is running the power scheme switches to High Performance and restores afterwards
+- **Blender role defaults** — Blender presets self-heal `default_byte`/`texture_paint`/`matte_paint` → acescg, and file launches build role-override config variants too (previously only tile launches did)
 
-Smoke 24/24, unit tests 273.
+Smoke 24/24, unit tests 312.
+
+### [v2.8](https://github.com/abyrvalg379/FLOMASTER/releases/tag/v2.8) — project/shot context, env tables, custom theme editor
+Project roots can carry their own environment (Env… with `%PROJECT_ROOT%`/`%FILE%`/`%FILE_DIR%` tokens), profiles got env tables with `.env` import, the custom theme has a visual editor, built-in ACES configs can be the default, PROJECTS rows have context menus and the config store became durable (atomic saves, `.bak` recovery). Smoke 24/24, unit tests 273.
 
 ### [v2.7.2](https://github.com/abyrvalg379/FLOMASTER/releases/tag/v2.7.2) — compact widget, slide transitions, search & chips
 The launcher became a compact strip at the right screen edge that slides out into the full dashboard and back (two fixed forms, no edge-resize); search with running-app chips, version groups in PROJECTS with a Resume chip, per-profile env vars, per-project OCIO and an adaptive dashboard. Smoke 24/24, unit tests 254.
