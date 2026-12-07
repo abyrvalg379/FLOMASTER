@@ -1,6 +1,8 @@
 # FLOMASTER — ROADMAP
 
-> **Статус (2026-12-07):** v2.9 ОПУБЛИКОВАНА — OCIO в Nuke (инжект в колор-менеджмент без
+> **Статус (2026-12-07):** v2.9.1 ОПУБЛИКОВАНА — имя конфига видно в Nuke (инжект именованной
+> копии `%APPDATA%\FLOMASTER\nuke\configs\<имя>.ocio`) + абсолютизация search_path в
+> копиях/вариантах (LUT-цветспейсы). v2.9 (07.12) — OCIO в Nuke (инжект в колор-менеджмент без
 > env-лока, тумблер в Settings), «Открыть в FLOMASTER» (проводник + CLI --open), jumplist
 > таскбара, NumLock ON при входе в DCC, Preflight-проверки файловых запусков, PowerBoost
 > High Performance пока жив DCC, дефолты ролей Blender (acescg) + вариант-конфиг на
@@ -27,6 +29,10 @@
 6. **Jumplist таскбара** — ✅ категории Projects + Profiles.
 7. **BuildVariantFor + BlenderRoleDefaults** — ✅ файловые точки собирают вариант-конфиг
    с role-оверрайдами; роли Blender → acescg самовосстанавливаются.
+
+Пост-релиз v2.9 → **v2.9.1** (07.12, по запросу «в Nuke видно, какой конфиг»): именованная
+копия `%APPDATA%\FLOMASTER\nuke\configs\<имя>.ocio` вместо безымянного пути + фикс
+search_path в вариантах/копиях (LUT-цветспейсы вне папки ocio).
 
 Параллельно, вне релизного цикла: Demo GIF (снимает Максим) → посты r/vfx, r/Maya, r/houdini.
 
