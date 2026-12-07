@@ -15,6 +15,8 @@ namespace FLOMASTER.Services
     /// Скрипт ставит конфиг как project config (root knobs customOCIOConfigPath + colorManagement)
     /// — конфиг виден в Preferences → Color Management нативно, colorspaces доступны в нодах,
     /// переключение внутри сессии не залочено. Стёртый файл = чистый старт Nuke (guard).
+    /// Инжектится ИМЕНОВАННАЯ копия (&lt;injectDir&gt;\configs\&lt;имя&gt;.ocio) — в поле пути
+    /// Project Settings видно, какой конфиг прописан (см. PrepareNamedConfig).
     /// </summary>
     public static class NukeOcioService
     {
@@ -106,6 +108,47 @@ namespace FLOMASTER.Services
             File.WriteAllText(path, text);
         }
 
+        /// <summary>Именованная копия конфига для инжекта: &lt;injectDir&gt;\configs\&lt;имя конфига&gt;.ocio.
+        /// Поле customOCIOConfigPath в Project Settings → Color показывает путь — теперь в нём
+        /// видно ИМЯ конфига («…/nuke/configs/ACES 1.2.ocio»), а не безымянный config.ocio
+        /// или слаг-хэш варианта. search_path абсолютизируется от каталога исходника — иначе
+        /// относительные LUT-пути в копии не резолвятся. Идемпотентно (WriteIfChanged).
+        /// Исходник недоступен или ошибка — возвращается исходный путь (guard init.py откатит).</summary>
+        public static string PrepareNamedConfig(string sourcePath, string? configName, string? injectDir = null)
+        {
+            try
+            {
+                var dir = injectDir ?? InjectDir;
+                var baseName = string.IsNullOrWhiteSpace(configName)
+                    ? Path.GetFileNameWithoutExtension(sourcePath)
+                    : configName!;
+                var target = Path.Combine(dir, "configs", SanitizeFileName(baseName) + ".ocio");
+                if (!File.Exists(sourcePath)) return sourcePath;
+                var text = File.ReadAllText(sourcePath);
+                var content = OcioService.AbsolutizeSearchPath(
+                    text, Path.GetDirectoryName(Path.GetFullPath(sourcePath))!);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                WriteIfChanged(target, content);
+                return target;
+            }
+            catch (Exception)
+            {
+                return sourcePath;
+            }
+        }
+
+        /// <summary>Имя файла от имени конфига: пробелы и точки сохраняются («ACES 1.2»),
+        /// запрещённые символы Windows заменяются на '_'.</summary>
+        private static string SanitizeFileName(string name)
+        {
+            var invalid = Path.GetInvalidFileNameChars();
+            var sb = new StringBuilder(name.Length);
+            foreach (var c in name.Trim())
+                sb.Append(Array.IndexOf(invalid, c) >= 0 ? '_' : c);
+            var result = sb.ToString().Trim().TrimEnd('.');
+            return result.Length == 0 ? "config" : result;
+        }
+
         /// <summary>
         /// Инжект для запуска: пишет init-скрипт и добавляет каталог в NUKE_PATH psi
         /// (append через ';', существующее значение сохраняется; дубль каталога не плодится).
@@ -114,7 +157,8 @@ namespace FLOMASTER.Services
         public static void Inject(ProcessStartInfo psi, string configPath, string? injectDir = null, string? configName = null)
         {
             var dir = injectDir ?? InjectDir;
-            EnsureInitScript(configPath, Path.Combine(dir, InitScriptName), configName);
+            var namedPath = PrepareNamedConfig(configPath, configName, dir);
+            EnsureInitScript(namedPath, Path.Combine(dir, InitScriptName), configName);
             var current = psi.EnvironmentVariables.ContainsKey("NUKE_PATH") ? psi.EnvironmentVariables["NUKE_PATH"] : null;
             if (string.IsNullOrEmpty(current))
                 psi.EnvironmentVariables["NUKE_PATH"] = dir;

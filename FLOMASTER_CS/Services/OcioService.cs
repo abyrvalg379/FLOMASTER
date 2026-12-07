@@ -303,7 +303,8 @@ namespace FLOMASTER.Services
                 var hashInput = string.Join(";", applied.Select(kv => $"{kv.Key}={kv.Value}")) + "|" + File.GetLastWriteTimeUtc(basePath).Ticks;
                 var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(hashInput)))[..8];
                 var variantPath = Path.Combine(dir, $"{slug}-{hash}.ocio");
-                File.WriteAllText(variantPath, string.Join(eol, outLines));
+                var content = AbsolutizeSearchPath(string.Join(eol, outLines), Path.GetDirectoryName(Path.GetFullPath(basePath))!);
+                File.WriteAllText(variantPath, content);
                 Logger.Log("OCIO", $"Variant for '{presetName}': {string.Join(", ", applied.Select(kv => $"{kv.Key}->{kv.Value}"))} -> {variantPath}", "info");
                 return variantPath;
             }
@@ -313,6 +314,46 @@ namespace FLOMASTER.Services
                 return null;
             }
         }
+
+        /// <summary>Абсолютизирует относительные записи search_path (от каталога baseDir):
+        /// копии/варианты конфига живут вне его каталога, и относительные LUT-пути в них
+        /// иначе не резолвятся. Абсолютные записи и записи с переменными ($) не трогаются;
+        /// текст без search_path возвращается байт-в-байт как есть.</summary>
+        public static string AbsolutizeSearchPath(string text, string baseDir)
+        {
+            if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(baseDir)) return text;
+            var lines = text.Replace("\r\n", "\n").Split('\n');
+            var changed = false;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var m = Regex.Match(lines[i], @"^search_path\s*:\s*(.*?)\s*$");
+                if (!m.Success) continue;
+                var value = m.Groups[1].Value.Trim().Trim('"');
+                if (value.Length == 0) continue;
+                var entries = value.Split(';');
+                var rewritten = new List<string>();
+                var entryChanged = false;
+                foreach (var raw in entries)
+                {
+                    var entry = raw.Trim();
+                    if (entry.Length == 0 || entry.Contains('$') || IsAbsoluteOcioPath(entry))
+                    {
+                        rewritten.Add(entry);
+                        continue;
+                    }
+                    rewritten.Add((baseDir.TrimEnd('/', '\\') + "/" + entry).Replace('\\', '/'));
+                    entryChanged = true;
+                }
+                if (!entryChanged) continue;
+                lines[i] = "search_path: " + string.Join(";", rewritten);
+                changed = true;
+            }
+            return changed ? string.Join(text.Contains("\r\n") ? "\r\n" : "\n", lines) : text;
+        }
+
+        private static bool IsAbsoluteOcioPath(string entry) =>
+            entry.StartsWith("/") || entry.StartsWith("\\") ||
+            (entry.Length > 1 && char.IsLetter(entry[0]) && entry[1] == ':');
 
         private static string VariantsDir => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FLOMASTER", "variants");

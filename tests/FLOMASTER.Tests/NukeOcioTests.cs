@@ -197,5 +197,76 @@ namespace FLOMASTER.Tests
 
             Assert.Equal(@"C:\ocio\config.ocio", psi.EnvironmentVariables["OCIO"]);
         }
+
+        // ---- PrepareNamedConfig: имя конфига видно в поле пути Nuke ----
+
+        [Fact]
+        public void PrepareNamedConfig_NamedCopy_AbsolutizesSearchPath()
+        {
+            var srcDir = Path.Combine(_dir, "src");
+            Directory.CreateDirectory(srcDir);
+            var src = Path.Combine(srcDir, "config.ocio");
+            File.WriteAllText(src, "ocio_profile_version: 2\nsearch_path: luts\nroles:\n  scene_linear: acescg\n");
+
+            var target = NukeOcioService.PrepareNamedConfig(src, "ACES 1.2", _dir);
+
+            Assert.Equal(Path.Combine(_dir, "configs", "ACES 1.2.ocio"), target);
+            var text = File.ReadAllText(target);
+            Assert.Contains("search_path: " + (srcDir + "/luts").Replace('\\', '/'), text);
+        }
+
+        [Fact]
+        public void PrepareNamedConfig_KeepsAbsoluteAndEnvEntries()
+        {
+            var srcDir = Path.Combine(_dir, "src2");
+            Directory.CreateDirectory(srcDir);
+            var src = Path.Combine(srcDir, "c.ocio");
+            File.WriteAllText(src, "search_path: C:/shared/luts;$PIPE/luts;luts\n");
+
+            var target = NukeOcioService.PrepareNamedConfig(src, "ACES 1.2", _dir);
+            var text = File.ReadAllText(target);
+
+            Assert.Contains("search_path: C:/shared/luts;$PIPE/luts;", text); // абсолютная и $ — как есть
+            Assert.Contains((srcDir + "/luts").Replace('\\', '/'), text);      // относительная → абсолютной
+        }
+
+        [Fact]
+        public void PrepareNamedConfig_MissingSource_ReturnsOriginal()
+        {
+            var target = NukeOcioService.PrepareNamedConfig(@"C:\missing\config.ocio", "ACES 1.2", _dir);
+            Assert.Equal(@"C:\missing\config.ocio", target); // guard: init.py откатится на чистый старт
+        }
+
+        [Fact]
+        public void PrepareNamedConfig_Idempotent_SanitizedName()
+        {
+            var src = Path.Combine(_dir, "c.ocio");
+            File.WriteAllText(src, "search_path: luts\n");
+
+            var a = NukeOcioService.PrepareNamedConfig(src, "ACES 2.0: Studio?", _dir);
+            var first = File.ReadAllText(a);
+            var mtime = File.GetLastWriteTimeUtc(a);
+            var b = NukeOcioService.PrepareNamedConfig(src, "ACES 2.0: Studio?", _dir);
+
+            Assert.Equal(a, b);
+            Assert.Equal(Path.Combine(_dir, "configs", "ACES 2.0_ Studio_.ocio"), a); // : и ? → _
+            Assert.Equal(first, File.ReadAllText(b));
+            Assert.Equal(mtime, File.GetLastWriteTimeUtc(b)); // повтор не переписывает файл
+        }
+
+        [Fact]
+        public void Inject_PointsInitScriptAtNamedCopy()
+        {
+            var src = Path.Combine(_dir, "config.ocio");
+            File.WriteAllText(src, "search_path: luts\n");
+            var psi = new ProcessStartInfo { UseShellExecute = false };
+
+            NukeOcioService.Inject(psi, src, _dir, "ACES 1.2");
+
+            var script = File.ReadAllText(Path.Combine(_dir, "init.py"));
+            var expected = Path.Combine(_dir, "configs", "ACES 1.2.ocio").Replace('\\', '/');
+            Assert.Contains(expected, script); // путь в скрипте = именованная копия
+            Assert.Contains("# config: ACES 1.2", script);
+        }
     }
 }
