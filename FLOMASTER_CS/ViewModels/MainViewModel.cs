@@ -125,7 +125,8 @@ namespace FLOMASTER.ViewModels
             PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName is nameof(SelectedTheme) or nameof(AnimationEnabled) or nameof(TopMostEnabled)
-                    or nameof(CheckUpdatesEnabled) or nameof(HotkeyEnabled) or nameof(Hotkey) or nameof(EnLayoutEnabled))
+                    or nameof(CheckUpdatesEnabled) or nameof(HotkeyEnabled) or nameof(Hotkey) or nameof(EnLayoutEnabled)
+                    or nameof(NukeOcioInject) or nameof(NumLockEnabled))
                     ScheduleSyncPush();
             };
             _syncPushTimer.Tick += (_, _) => { _syncPushTimer.Stop(); if (_syncDirty) PushSyncNow(); };
@@ -972,6 +973,99 @@ namespace FLOMASTER.ViewModels
             }
         }
 
+        /// <summary>Nuke (scope B): инжект OCIO в нативный колор-менеджмент Nuke (project config
+        /// через plugin-скрипт) вместо env-лока; false — старое поведение (env OCIO).</summary>
+        public bool NukeOcioInject
+        {
+            get => _config.NukeOcioInject;
+            set
+            {
+                _config.NukeOcioInject = value;
+                _store.Save(_config);
+                OnPropertyChanged();
+                StatusText = value ? "Nuke OCIO injection on (native color management)" : "Nuke OCIO injection off (env OCIO lock)";
+                Logger.Log("NukeOcio", $"Nuke injection {(value ? "enabled" : "disabled")}", "info");
+            }
+        }
+
+        /// <summary>NumLock ON при фокусе DCC: тот же сторож, что и авто-раскладка (DccEnLayout).</summary>
+        public bool NumLockEnabled
+        {
+            get => _config.NumLockEnabled;
+            set
+            {
+                _config.NumLockEnabled = value;
+                _store.Save(_config);
+                OnPropertyChanged();
+                StatusText = value ? "NumLock guard on (DCC)" : "NumLock guard off";
+                Logger.Log("EnLayout", $"NumLock guard {(value ? "enabled" : "disabled")}", "info");
+            }
+        }
+
+        /// <summary>Preflight файлового запуска: предупреждения об окружении до старта DCC.</summary>
+        public bool PreflightEnabled
+        {
+            get => _config.PreflightEnabled;
+            set
+            {
+                _config.PreflightEnabled = value;
+                _store.Save(_config);
+                OnPropertyChanged();
+                StatusText = value ? "Launch preflight on" : "Launch preflight off";
+            }
+        }
+
+        /// <summary>PowerBoost: High Performance пока запущен DCC (см. PowerBoostService).</summary>
+        public bool PowerBoostEnabled
+        {
+            get => _config.PowerBoostEnabled;
+            set
+            {
+                _config.PowerBoostEnabled = value;
+                _store.Save(_config);
+                OnPropertyChanged();
+                StatusText = value ? "Power boost on (High Performance while DCC runs)" : "Power boost off";
+            }
+        }
+
+        /// <summary>PowerBoost: прежняя схема питания (GUID или ""). Пишет конфиг без статуса —
+        /// машинное состояние сервиса, не настройка.</summary>
+        public string PowerPrevScheme
+        {
+            get => _config.PowerPrevScheme;
+            set
+            {
+                _config.PowerPrevScheme = value ?? "";
+                _store.Save(_config);
+            }
+        }
+
+        /// <summary>«Открыть в FLOMASTER» в контекстном меню проводника: галка сразу
+        /// регистрирует/снимает verb (HKCU, без UAC).</summary>
+        public bool ExplorerIntegration
+        {
+            get => _config.ExplorerIntegration;
+            set
+            {
+                _config.ExplorerIntegration = value;
+                _store.Save(_config);
+                OnPropertyChanged();
+                ExplorerIntegrationService.Apply(value, Environment.ProcessPath ?? "");
+                StatusText = value ? "Explorer context menu on" : "Explorer context menu off";
+            }
+        }
+
+        /// <summary>Preflight-предупреждение для файлового запуска ("; " или ""), "" — всё ок.
+        /// Считается ПОСЛЕ переключения OCIO корня — проверяется фактический конфиг.</summary>
+        private string PreflightFor(string filePath)
+        {
+            if (!_config.PreflightEnabled) return "";
+            var root = UiHelper.FindDeepestProjectRoot(filePath, _config.ProjectRoots);
+            var warn = UiHelper.PreflightCheck(filePath, root, SelectedOcio?.IsNoOcio == true ? null : SelectedOcio?.Path);
+            if (warn != "") Logger.Log("Preflight", warn, "warn");
+            return warn;
+        }
+
         public bool AnimationEnabled
         {
             get => _animationEnabled;
@@ -1029,7 +1123,7 @@ namespace FLOMASTER.ViewModels
             var env = _lastAppliedProfile != null && _lastAppliedProfile.PresetName == SelectedPreset.Name
                 ? EnvText ?? ""
                 : "";
-            var error = _launch.Launch(SelectedPreset.Exe, SelectedPreset.Name, SelectedOcio, SelectedPreset.RoleOverrides, args, env);
+            var error = _launch.Launch(SelectedPreset.Exe, SelectedPreset.Name, SelectedOcio, SelectedPreset.RoleOverrides, args, env, NukeOcioInject);
             if (error != null)
             {
                 StatusText = error == "App not found" ? error : $"Launch error: {error}";
@@ -1321,7 +1415,35 @@ namespace FLOMASTER.ViewModels
             else _config.PinnedProjectFiles.Insert(0, file);
             _store.Save(_config);
             SyncPinnedProjectFiles();
+            RefreshJumpList();
             StatusText = pinned ? "Unpinned" : $"Pinned: {Path.GetFileName(file)}";
+        }
+
+        /// <summary>Jumplist таскбара: категория Projects (пины + recent, --open) и Profiles
+        /// (--launch). Кеш ОС, обновляется при смене списков и старте.</summary>
+        public void RefreshJumpList()
+        {
+            try
+            {
+                var pinned = (_config.PinnedProjectFiles ?? new()).Select(f => (Path.GetFileName(f), f));
+                var recent = _config.RecentFiles.Select(r => (Path.GetFileName(r.Path), r.Path));
+                var projects = JumpListService.BuildItems(pinned, recent, Enumerable.Empty<string>());
+                var profiles = JumpListService.BuildItems(
+                    Enumerable.Empty<(string, string)>(), Enumerable.Empty<(string, string)>(),
+                    _config.Profiles.Select(p => p.Name));
+                JumpListService.Update(Environment.ProcessPath ?? "", projects, profiles);
+            }
+            catch (Exception ex) { Logger.Log("JumpList", $"build failed: {ex.Message}", "warn"); }
+        }
+
+        /// <summary>Вариант конфига для файлового запуска: оверрайды ролей пресета обязаны
+        /// работать и при открытии файла из PROJECTS, не только при запуске плиткой
+        /// (грабля 07.12: файловые точки не собирали вариант — роли не применялись).</summary>
+        private string? BuildVariantFor(Preset preset, OcioConfig? ocio)
+        {
+            if (preset == null || ocio == null || ocio.IsNoOcio || string.IsNullOrEmpty(ocio.Path)) return null;
+            if (preset.RoleOverrides is not { Count: > 0 }) return null;
+            return _ocio.BuildVariant(ocio.Path, preset.RoleOverrides, preset.Name);
         }
 
         public void OpenProjectFile(string filePath)
@@ -1348,10 +1470,11 @@ namespace FLOMASTER.ViewModels
             {
                 var psi = new ProcessStartInfo { FileName = target.Exe, UseShellExecute = false };
                 var envSwitch = ApplyProjectRootEnv(filePath, psi); // shot-контекст: env корня ДО OCIO
+                var preflight = PreflightFor(filePath); // предупреждение об окружении — не блокирует
                 psi.Arguments = LaunchService.ExpandProjectTokens(target.CombineArgs($"\"{filePath}\""), ProjectTokenRoot(filePath), filePath);
                 var cwd = Path.GetDirectoryName(filePath);
                 if (!string.IsNullOrEmpty(cwd)) psi.WorkingDirectory = cwd;
-                _ocio.ApplyOcio(psi, SelectedOcio, target.Exe);
+                _ocio.ApplyOcio(psi, SelectedOcio, target.Exe, BuildVariantFor(target, SelectedOcio), NukeOcioInject);
                 Process.Start(psi);
 
                 Logger.Log(target.Name, target.Exe, SelectedOcio?.Name ?? "", $"open: {filePath}");
@@ -1361,7 +1484,8 @@ namespace FLOMASTER.ViewModels
                     ? $"Opened: {Path.GetFileName(filePath)} → {target.Name}"
                     : $"Opened: {Path.GetFileName(filePath)}")
                     + (ocioSwitch == null ? "" : $" · {ocioSwitch}")
-                    + (envSwitch == null ? "" : $" · {envSwitch}");
+                    + (envSwitch == null ? "" : $" · {envSwitch}")
+                    + (preflight == "" ? "" : $" · ⚠ {preflight}");
             }
             catch (Exception ex)
             {
@@ -1381,10 +1505,11 @@ namespace FLOMASTER.ViewModels
             {
                 var psi = new ProcessStartInfo { FileName = target.Exe, UseShellExecute = false };
                 var envSwitch = ApplyProjectRootEnv(filePath, psi); // shot-контекст: env корня ДО OCIO
+                var preflight = PreflightFor(filePath); // предупреждение об окружении — не блокирует
                 psi.Arguments = LaunchService.ExpandProjectTokens(target.CombineArgs($"\"{filePath}\""), ProjectTokenRoot(filePath), filePath);
                 var cwd = Path.GetDirectoryName(filePath);
                 if (!string.IsNullOrEmpty(cwd)) psi.WorkingDirectory = cwd;
-                _ocio.ApplyOcio(psi, SelectedOcio, target.Exe);
+                _ocio.ApplyOcio(psi, SelectedOcio, target.Exe, BuildVariantFor(target, SelectedOcio), NukeOcioInject);
                 Process.Start(psi);
                 SelectedPreset = target; // видно в интерфейсе, чем открыли
                 Logger.Log(target.Name, target.Exe, SelectedOcio?.Name ?? "", $"open: {filePath}");
@@ -1392,7 +1517,8 @@ namespace FLOMASTER.ViewModels
                 RecordLaunch(target.Name, SelectedOcio?.Name, filePath);
                 StatusText = $"Opened: {Path.GetFileName(filePath)} → {target.Name}"
                     + (ocioSwitch == null ? "" : $" · {ocioSwitch}")
-                    + (envSwitch == null ? "" : $" · {envSwitch}");
+                    + (envSwitch == null ? "" : $" · {envSwitch}")
+                    + (preflight == "" ? "" : $" · ⚠ {preflight}");
             }
             catch (Exception ex)
             {
@@ -1410,15 +1536,17 @@ namespace FLOMASTER.ViewModels
             var ocio = SelectedOcio;
             var psi = new ProcessStartInfo { FileName = SelectedPreset.Exe, Arguments = $"\"{filePath}\"", UseShellExecute = false };
             var envSwitch = ApplyProjectRootEnv(filePath, psi); // shot-контекст: env корня ДО OCIO
+            var preflight = PreflightFor(filePath); // предупреждение об окружении — не блокирует
             var cwd = Path.GetDirectoryName(filePath);
             if (!string.IsNullOrEmpty(cwd)) psi.WorkingDirectory = cwd;
-            _ocio.ApplyOcio(psi, ocio, SelectedPreset.Exe);
+            _ocio.ApplyOcio(psi, ocio, SelectedPreset.Exe, BuildVariantFor(SelectedPreset, ocio), NukeOcioInject);
             Process.Start(psi);
             Logger.Log(SelectedPreset.Name, SelectedPreset.Exe, ocio?.Name ?? "", $"open: {filePath}");
             RecordLaunch(SelectedPreset.Name, ocio?.Name, filePath);
             StatusText = $"Opened: {Path.GetFileName(filePath)}"
                 + (ocioSwitch == null ? "" : $" · {ocioSwitch}")
-                + (envSwitch == null ? "" : $" · {envSwitch}");
+                + (envSwitch == null ? "" : $" · {envSwitch}")
+                + (preflight == "" ? "" : $" · ⚠ {preflight}");
         }
 
         private void AddQuickCommand(string cmd)
@@ -1441,6 +1569,7 @@ namespace FLOMASTER.ViewModels
             }
             _store.Save(_config);
             RefreshRecentFiles();
+            RefreshJumpList(); // recent — главный источник пунктов jumplist
         }
 
         private void ClearRecentFiles()
@@ -1605,6 +1734,8 @@ namespace FLOMASTER.ViewModels
         {
             Profiles.Clear();
             foreach (var p in _config.Profiles) Profiles.Add(p);
+            // jumplist НЕ здесь: RefreshProfiles зовётся из конструктора VM, а VM конструируют
+            // тесты — COM-мутация кеша ОС из юнитов недопустима (грабля герметичности)
         }
 
         /// <summary>Сохраняет текущее состояние окна (пресет + OCIO + аргументы) как именованный профиль.</summary>
@@ -1638,6 +1769,7 @@ namespace FLOMASTER.ViewModels
 
             _store.Save(_config);
             RefreshProfiles();
+            RefreshJumpList(); // профили — категория Profiles jumplist (юзер-действие, не конструктор)
             StatusText = $"Profile saved: {name}";
             Logger.Log("Profile", $"Saved '{name}': {profile.PresetName}, OCIO '{profile.OcioName}', args '{profile.Args}'", "info");
             return true;
@@ -1677,6 +1809,7 @@ namespace FLOMASTER.ViewModels
             _config.Profiles.RemoveAll(p => p.Name == profile.Name);
             _store.Save(_config);
             RefreshProfiles();
+            RefreshJumpList();
             StatusText = $"Profile deleted: {profile.Name}";
             Logger.Log("Profile", $"Deleted '{profile.Name}'", "info");
         }
@@ -1973,6 +2106,8 @@ namespace FLOMASTER.ViewModels
             HotkeyEnabled = HotkeyEnabled,
             Hotkey = Hotkey,
             EnLayoutEnabled = EnLayoutEnabled,
+            NukeOcioInject = NukeOcioInject,
+            NumLockEnabled = NumLockEnabled,
             Profiles = _config.Profiles.Select(p => new Profile
             {
                 Name = p.Name, PresetName = p.PresetName, OcioName = p.OcioName, Args = p.Args
@@ -2028,6 +2163,8 @@ namespace FLOMASTER.ViewModels
             if (!string.IsNullOrEmpty(export.Hotkey)) Hotkey = export.Hotkey;
             // nullable: экспорты до v2.6.2 поля не несут — null не трогает включённый сторож
             if (export.EnLayoutEnabled.HasValue) EnLayoutEnabled = export.EnLayoutEnabled.Value;
+            if (export.NukeOcioInject.HasValue) NukeOcioInject = export.NukeOcioInject.Value;
+            if (export.NumLockEnabled.HasValue) NumLockEnabled = export.NumLockEnabled.Value;
             _store.Save(_config);
             return (added, overwritten, rootsAdded);
         }

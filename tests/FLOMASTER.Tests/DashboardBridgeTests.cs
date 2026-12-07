@@ -28,7 +28,7 @@ namespace FLOMASTER.Tests
                 (new List<KeyValuePair<string, string>>(), new Dictionary<string, string>());
             public OcioValidationReport Validate(string ocioPath) => new();
             public string? BuildVariant(string basePath, Dictionary<string, string> overrides, string presetName) => null;
-            public void ApplyOcio(System.Diagnostics.ProcessStartInfo psi, OcioConfig ocio, string exePath, string? variantPath = null) { }
+            public void ApplyOcio(System.Diagnostics.ProcessStartInfo psi, OcioConfig ocio, string exePath, string? variantPath = null, bool nukeInject = true) { }
             public bool AddOcioConfig(Config config, string name, string path) => true;
             public bool RemoveOcioConfig(Config config, OcioConfig selected) => true;
         }
@@ -36,7 +36,7 @@ namespace FLOMASTER.Tests
         private sealed class FakeLaunchService : ILaunchService
         {
             public readonly List<(string Exe, string Preset)> Calls = new();
-            public string? Launch(string exePath, string presetName, OcioConfig ocio, Dictionary<string, string> roleOverrides, string args, string env = "")
+            public string? Launch(string exePath, string presetName, OcioConfig ocio, Dictionary<string, string> roleOverrides, string args, string env = "", bool nukeInject = true, string? workingDir = null)
             {
                 Calls.Add((exePath, presetName));
                 return null;
@@ -86,7 +86,7 @@ namespace FLOMASTER.Tests
             // VM инжектит псевдо-конфиг «No OCIO» в начало списка (канон) — итого 3 записи
             Assert.Equal(3, configs.GetArrayLength());
             // settings.version: добавление к контракту — версия сборки тремя компонентами
-            Assert.Equal("2.8.0", settings.GetProperty("version").GetString());
+            Assert.Equal("2.9.0", settings.GetProperty("version").GetString());
             // VM хранит Name темы («Blender»), токены мост нормализует к ключу сам
             Assert.Equal("Blender", settings.GetProperty("theme").GetString());
         }

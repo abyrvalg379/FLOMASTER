@@ -29,14 +29,14 @@ namespace FLOMASTER.Services
         (List<KeyValuePair<string, string>> roles, Dictionary<string, string> colorspaces) Parse(string ocioPath);
         OcioValidationReport Validate(string ocioPath);
         string? BuildVariant(string basePath, Dictionary<string, string> overrides, string presetName);
-        void ApplyOcio(ProcessStartInfo psi, OcioConfig ocio, string exePath, string? variantPath = null);
+        void ApplyOcio(ProcessStartInfo psi, OcioConfig ocio, string exePath, string? variantPath = null, bool nukeInject = true);
         bool AddOcioConfig(Config config, string name, string path);
         bool RemoveOcioConfig(Config config, OcioConfig selected);
     }
 
     public class OcioService : IOcioService
     {
-        public void ApplyOcio(ProcessStartInfo psi, OcioConfig ocio, string exePath, string? variantPath = null)
+        public void ApplyOcio(ProcessStartInfo psi, OcioConfig ocio, string exePath, string? variantPath = null, bool nukeInject = true)
         {
             if (ocio == null)
             {
@@ -64,6 +64,16 @@ namespace FLOMASTER.Services
             var ocioPath = string.IsNullOrEmpty(variantPath) ? ocio.Path : variantPath;
             if (!string.IsNullOrEmpty(variantPath))
                 Logger.Log("OCIO", $"Using variant config: {variantPath}", "info");
+
+            // Nuke (scope B): конфиг в НАТИВНЫЙ колор-менеджмент скриптом через NUKE_PATH —
+            // env OCIO лочит project-настройки Nuke и руинит переключение внутри сессии.
+            // Тумблер false — старое поведение (env OCIO) как путь отката.
+            if (nukeInject && NukeOcioService.IsNukeExe(exePath))
+            {
+                NukeOcioService.Inject(psi, ocioPath, null, ocio.Name);
+                Logger.Log("OCIO", $"Nuke native injection: {ocio.Name} -> {ocioPath} (env OCIO not set)", "info");
+                return;
+            }
 
             var isUnreal = exePath.ToLower().Contains("unreal");
 

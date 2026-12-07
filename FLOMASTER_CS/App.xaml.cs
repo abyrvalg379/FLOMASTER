@@ -16,6 +16,7 @@ namespace FLOMASTER
         private TrayService? _tray;
         private HotkeyService? _hotkey;
         private EnLayoutService? _enLayout;
+        private PowerBoostService? _powerBoost;
         private UiController? _ui;
 
         /// <summary>Истинный выход (Quit в трее): окна при Closing не прячутся, а закрываются.</summary>
@@ -62,6 +63,10 @@ namespace FLOMASTER
 
             var ocio = new OcioService();
             var viewModel = new MainViewModel(new ConfigManager(), ocio, new LaunchService(ocio));
+            // verb проводника «Открыть в FLOMASTER» — восстановить/прибрать по конфигу
+            ExplorerIntegrationService.Apply(viewModel.ExplorerIntegration, Environment.ProcessPath ?? "");
+            // jumplist таскбара: проекты + профили на ярлыке (кеш ОС, обновляется по мере жизни)
+            viewModel.RefreshJumpList();
 
             ThemeApplier.Apply(viewModel.SelectedTheme);
             viewModel.PropertyChanged += (s, args) =>
@@ -75,6 +80,7 @@ namespace FLOMASTER
             _hotkey = new HotkeyService(viewModel, _ui.ToggleDashboard, _ui.ToggleWindow);
             // сторож раскладки живёт независимо от лаунчера — Dispose только отписывает VM
             _enLayout = new EnLayoutService(viewModel);
+            _powerBoost = new PowerBoostService(viewModel);
 
             _ui.ShowStartupUi();
         }
@@ -85,6 +91,7 @@ namespace FLOMASTER
             _hotkey?.Dispose();
             _tray?.Dispose();
             _enLayout?.Dispose();
+            _powerBoost?.Dispose();
             base.OnExit(e);
         }
 

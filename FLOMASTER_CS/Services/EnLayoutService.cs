@@ -29,27 +29,38 @@ namespace FLOMASTER.Services
             _vm = vm;
             _vm.PropertyChanged += OnVmPropertyChanged;
             // старт: привести машину к конфигу (вкл — освежить exe и поднять, выкл — прибрать)
-            Apply(_vm.EnLayoutEnabled);
+            Apply();
         }
 
         private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(MainViewModel.EnLayoutEnabled))
-                Apply(_vm.EnLayoutEnabled);
+            if (e.PropertyName == nameof(MainViewModel.EnLayoutEnabled)
+                || e.PropertyName == nameof(MainViewModel.NumLockEnabled))
+                Apply();
         }
 
-        private void Apply(bool enabled)
+        /// <summary>Аргументы сторожа: --numlock — NumLock ON при фокусе DCC,
+        /// --nolayout — авто-раскладка выключена (сторож живёт только ради NumLock).</summary>
+        private static string BuildGuardArgs(MainViewModel vm)
+        {
+            var parts = new System.Collections.Generic.List<string>();
+            if (!vm.EnLayoutEnabled) parts.Add("--nolayout");
+            if (vm.NumLockEnabled) parts.Add("--numlock");
+            return string.Join(" ", parts);
+        }
+
+        private void Apply()
         {
             try
             {
                 RemoveLegacy(); // двойной сторож не нужен: одиночная инсталляция прибирается тихо
-                if (enabled) Enable();
+                if (_vm.EnLayoutEnabled || _vm.NumLockEnabled) Enable();
                 else Disable();
             }
             catch (Exception ex)
             {
-                Logger.Log("EnLayout", $"apply {enabled} failed: {ex.Message}", "error");
-                _vm.StatusText = "EN layout guard: error (see log)";
+                Logger.Log("EnLayout", $"apply failed: {ex.Message}", "error");
+                _vm.StatusText = "Keyboard guard: error (see log)";
             }
         }
 
@@ -59,7 +70,7 @@ namespace FLOMASTER.Services
             if (bytes == null)
             {
                 Logger.Log("EnLayout", "embedded DccEnLayout.exe not found", "error");
-                _vm.StatusText = "EN layout guard: broken build (no embedded exe)";
+                _vm.StatusText = "Keyboard guard: broken build (no embedded exe)";
                 return;
             }
 
@@ -72,15 +83,27 @@ namespace FLOMASTER.Services
                 File.WriteAllBytes(TargetPath, bytes);
             }
 
+            // аргументы запуска: смена режима требует перезапуска сторожа (живой процесс
+            // со старыми флагами не перестраивается) — маркер в файле рядом с exe
+            var args = BuildGuardArgs(_vm);
+            var argsFile = Path.Combine(TargetDir, ExeName + ".args");
+            var argsChanged = !File.Exists(argsFile) || File.ReadAllText(argsFile) != args;
+
             using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
                 @"Software\Microsoft\Windows\CurrentVersion\Run", true))
-                key?.SetValue(ExeName, $"\"{TargetPath}\"");
+                key?.SetValue(ExeName, string.IsNullOrEmpty(args)
+                    ? $"\"{TargetPath}\""
+                    : $"\"{TargetPath}\" {args}");
 
-            if (Process.GetProcessesByName(ExeName).Length == 0)
-                Process.Start(new ProcessStartInfo(TargetPath) { UseShellExecute = true });
+            if (argsChanged || Process.GetProcessesByName(ExeName).Length == 0)
+            {
+                KillProcess(ExeName);
+                Process.Start(new ProcessStartInfo(TargetPath) { UseShellExecute = true, Arguments = args });
+                File.WriteAllText(argsFile, args);
+            }
 
             Logger.Log("EnLayout",
-                $"guard enabled ({(changed ? $"deployed {bytes.Length} b" : "up to date")})", "info");
+                $"guard enabled ({(changed ? $"deployed {bytes.Length} b" : "up to date")}, args '{args}')", "info");
         }
 
         private void Disable()
@@ -90,6 +113,8 @@ namespace FLOMASTER.Services
                 @"Software\Microsoft\Windows\CurrentVersion\Run", true))
                 key?.DeleteValue(ExeName, false);
             if (File.Exists(TargetPath)) File.Delete(TargetPath);
+            var argsFile = Path.Combine(TargetDir, ExeName + ".args");
+            if (File.Exists(argsFile)) File.Delete(argsFile);
             Logger.Log("EnLayout", "guard disabled", "info");
         }
 

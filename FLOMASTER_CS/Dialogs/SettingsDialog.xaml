@@ -299,6 +299,19 @@
                                   ToolTip="The dashboard stays above other windows"/>
                         <CheckBox Style="{StaticResource DlgCheck}" Content="Show Resume chip" IsChecked="{Binding ShowResumeChip}"
                                   ToolTip="Resume chip launches the last session (app + OCIO + file); the launch is still recorded when hidden"/>
+                        <TextBlock Text="NUKE" Style="{StaticResource DlgHeader}"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="Inject OCIO into Nuke color management (instead of env lock)" IsChecked="{Binding NukeOcioInject}"
+                                  ToolTip="On: the selected config is registered in Nuke's native color management per launch (Preferences → Color Management, switchable in-session) — env OCIO is not set. Off: the old env OCIO lock"/>
+                        <TextBlock Style="{StaticResource DlgDim}" Text="Nuke locks its color management when the OCIO environment variable is set; the injection keeps the config native and editable inside Nuke. No OCIO — clean start either way."
+                                   Margin="0,0,0,10"/>
+                        <TextBlock Text="LAUNCH" Style="{StaticResource DlgHeader}"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="Preflight checks before opening a file" IsChecked="{Binding PreflightEnabled}"
+                                  ToolTip="Warns in the status bar before the DCC starts: project root unreachable (dropped NAS), almost full disk, missing OCIO file. Warning only — the launch continues"/>
+                        <TextBlock Text="POWER" Style="{StaticResource DlgHeader}"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="High performance power plan while DCC runs" IsChecked="{Binding PowerBoostEnabled}"
+                                  ToolTip="Switches Windows to the High Performance power plan while any DCC (from your presets) is running — no throttling during renders and sims. The previous plan is restored when the last DCC closes"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="Explorer context menu: Open in FLOMASTER" IsChecked="{Binding ExplorerIntegration}"
+                                  ToolTip="Right-click a project file in Explorer to open it in the right DCC with the project OCIO and env context (same as clicking it in PROJECTS)"/>
                         <TextBlock Text="SEARCH" Style="{StaticResource DlgHeader}"/>
                         <CheckBox Style="{StaticResource DlgCheck}" Content="Search box enabled" IsChecked="{Binding SearchEnabled}"
                                   ToolTip="Search bar in the dashboard; Ctrl+K focuses it"/>
@@ -390,6 +403,8 @@
                         <TextBlock Text="MAINTENANCE" Style="{StaticResource DlgHeader}"/>
                         <CheckBox Style="{StaticResource DlgCheck}" Content="Auto EN layout (Houdini/Maya)" IsChecked="{Binding EnLayoutEnabled}"
                                   ToolTip="Entering Houdini/Maya switches the keyboard to English automatically — Russian layout breaks DCC hotkeys (Alt+Shift inside still works)"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="NumLock on in DCC (Houdini/Maya)" IsChecked="{Binding NumLockEnabled}"
+                                  ToolTip="Entering a DCC turns NumLock on — numpad navigation (Blender views, Maya marking menus) works regardless of the keyboard state. Uses the same background guard as Auto EN layout"/>
                         <WrapPanel>
                             <Button Style="{StaticResource DlgBtn}" Command="{Binding RescanCommand}" Content="Rescan apps"/>
                             <Button Style="{StaticResource DlgBtn}" Command="{Binding AddScanPathCommand}" Content="Add scan path"/>

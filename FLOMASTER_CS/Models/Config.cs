@@ -85,6 +85,29 @@ namespace FLOMASTER.Models
         /// процесс) применяет EnLayoutService — сторож живёт независимо от лаунчера.</summary>
         public bool EnLayoutEnabled { get; set; } = false;
 
+        /// <summary>Nuke (scope B): инжект OCIO в нативный колор-менеджмент Nuke (project config
+        /// через plugin-скрипт в NUKE_PATH) вместо env-лока. false — старое поведение (env OCIO).</summary>
+        public bool NukeOcioInject { get; set; } = true;
+
+        /// <summary>NumLock ON при фокусе DCC (numpad-навигация не умирает): тот же сторож,
+        /// что и авто-раскладка (DccEnLayout), работает и без неё.</summary>
+        public bool NumLockEnabled { get; set; } = true;
+
+        /// <summary>Preflight файлового запуска: предупреждать в статус-баре о недоступном
+        /// корне проекта / полном диске / пропавшем OCIO-файле ДО старта DCC.</summary>
+        public bool PreflightEnabled { get; set; } = true;
+
+        /// <summary>PowerBoost: схема питания High Performance, пока запущен DCC; при выходе
+        /// последнего прежняя схема восстанавливается (см. PowerBoostService).</summary>
+        public bool PowerBoostEnabled { get; set; } = true;
+
+        /// <summary>PowerBoost: GUID прежней схемы питания ("" = схему не меняли).
+        /// Машинно-локально: в SettingsExport/синк не едет, переживает краш лаунчера.</summary>
+        public string PowerPrevScheme { get; set; } = "";
+
+        /// <summary>«Открыть в FLOMASTER» в контекстном меню проводника (verb HKCU, CLI --open).</summary>
+        public bool ExplorerIntegration { get; set; } = true;
+
         /// <summary>DeviceName монитора, на котором оверлей был закрыт последний раз.</summary>
         public string OverlayScreenDeviceName { get; set; } = "";
 
@@ -294,6 +317,12 @@ namespace FLOMASTER.Models
         /// <summary>Nullable: экспорты до v2.6.2 поля не несут — null не трогает текущее состояние
         /// (bool-false молча выключал бы включённый сторож при импорте старого файла).</summary>
         public bool? EnLayoutEnabled { get; set; }
+
+        /// <summary>Nullable: экспорты до v2.9 поля не несут — null не трогает текущее состояние.</summary>
+        public bool? NukeOcioInject { get; set; }
+
+        /// <summary>Nullable: экспорты до v2.9 поля не несут — null не трогает текущее состояние.</summary>
+        public bool? NumLockEnabled { get; set; }
         public List<Profile> Profiles { get; set; } = new();
         public List<string> ProjectRoots { get; set; } = new();
     }

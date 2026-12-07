@@ -26,14 +26,14 @@ namespace FLOMASTER.Tests
                 (new List<KeyValuePair<string, string>>(), new Dictionary<string, string>());
             public OcioValidationReport Validate(string ocioPath) => new();
             public string? BuildVariant(string basePath, Dictionary<string, string> overrides, string presetName) => null;
-            public void ApplyOcio(System.Diagnostics.ProcessStartInfo psi, OcioConfig ocio, string exePath, string? variantPath = null) { }
+            public void ApplyOcio(System.Diagnostics.ProcessStartInfo psi, OcioConfig ocio, string exePath, string? variantPath = null, bool nukeInject = true) { }
             public bool AddOcioConfig(Config config, string name, string path) => true;
             public bool RemoveOcioConfig(Config config, OcioConfig selected) => true;
         }
 
         private sealed class FakeLaunchService : ILaunchService
         {
-            public string? Launch(string exePath, string presetName, OcioConfig ocio, Dictionary<string, string> roleOverrides, string args, string env = "") => null;
+            public string? Launch(string exePath, string presetName, OcioConfig ocio, Dictionary<string, string> roleOverrides, string args, string env = "", bool nukeInject = true, string? workingDir = null) => null;
         }
 
         private static (MainViewModel vm, FakeConfigStore store) Build()

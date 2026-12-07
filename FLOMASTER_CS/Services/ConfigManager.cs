@@ -24,6 +24,36 @@ namespace FLOMASTER.Services
         // конфиг с таким именем не конфликтовал с ним в списках/профилях.
         public const string NoOcioName = "No OCIO";
 
+        /// <summary>
+        /// Зафиксированные роли Blender (решение юзера 07.12, канон blender52-ocio-defaults):
+        /// пайплайн печёт все текстуры в линейном ACEScg — автоматика Blender должна давать acescg.
+        /// Контракт живёт в коде (как SP-роли) и самовосстанавливается в Load: blender-пресеты
+        /// БЕЗ оверрайдов получают набор — переживает перезапись конфига, переустановку и импорт
+        /// синка. Ручные оверрайды через панель OCIO ROLES главные (не трогаются).
+        /// </summary>
+        public static readonly Dictionary<string, string> BlenderRoleDefaults = new()
+        {
+            ["default_byte"] = "acescg",
+            ["texture_paint"] = "acescg",
+            ["matte_paint"] = "acescg",
+        };
+
+        /// <summary>Self-heal ролей Blender: true = были изменения (нужен Save).</summary>
+        private static bool EnsureBlenderRoleDefaults(Config config)
+        {
+            var changed = false;
+            foreach (var p in config.Presets)
+            {
+                if (p.RoleOverrides is { Count: > 0 }) continue; // ручные правки юзера не трогаем
+                var n = (p.Name ?? "") + (p.Exe ?? "");
+                if (!n.Contains("blender", StringComparison.OrdinalIgnoreCase)
+                    && !n.Contains("k-cycle", StringComparison.OrdinalIgnoreCase)) continue;
+                p.RoleOverrides = new Dictionary<string, string>(BlenderRoleDefaults);
+                changed = true;
+            }
+            return changed;
+        }
+
         /// <summary>Миграция регистра подписей 2.7: «NO OCIO» → «No OCIO», «ocio config» → «OCIO Config».
         /// Ссылки (DefaultOcio, профили) обновляются вместе с именами. true = были изменения.</summary>
         private static bool NormalizeNames(Config config)
@@ -93,7 +123,7 @@ namespace FLOMASTER.Services
                 config.ProjectRootOcio ??= new();
                 config.ProjectRootEnv ??= new();
 
-                if (NormalizePaths(config) | NormalizeNames(config)) Save(config); // починенные пути/имена персистятся
+                if (NormalizePaths(config) | NormalizeNames(config) | EnsureBlenderRoleDefaults(config)) Save(config); // починенные пути/имена/роли персистятся
                 Logger.Log("Config", $"Loaded: {config.Presets.Count} presets, theme={config.Theme}", "info");
                 return config;
             }catch (JsonException ex)

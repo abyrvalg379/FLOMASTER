@@ -11,9 +11,11 @@ namespace FLOMASTER.Services
         /// <summary>
         /// Запускает exe с аргументами и OCIO (вариант конфига собирается при переопределениях ролей).
         /// env — «KEY=VALUE» построчно, мержится поверх системного окружения (пусто = не трогать).
+        /// nukeInject — per-launch инжект OCIO в Nuke (scope B) вместо env-лока; false = старое поведение.
+        /// workingDir — рабочая папка процесса (null — папка exe; файловые запуски ставят папку файла).
         /// Возвращает null при успехе, иначе сообщение об ошибке ("App not found" — особый случай).
         /// </summary>
-        string? Launch(string exePath, string presetName, OcioConfig ocio, Dictionary<string, string> roleOverrides, string args, string env = "");
+        string? Launch(string exePath, string presetName, OcioConfig ocio, Dictionary<string, string> roleOverrides, string args, string env = "", bool nukeInject = true, string? workingDir = null);
     }
 
     public class LaunchService : ILaunchService
@@ -25,22 +27,23 @@ namespace FLOMASTER.Services
             _ocio = ocio;
         }
 
-        public string? Launch(string exePath, string presetName, OcioConfig ocio, Dictionary<string, string> roleOverrides, string args, string env = "")
+        public string? Launch(string exePath, string presetName, OcioConfig ocio, Dictionary<string, string> roleOverrides, string args, string env = "", bool nukeInject = true, string? workingDir = null)
         {
             if (!File.Exists(exePath)) return "App not found";
             try
             {
                 var psi = new ProcessStartInfo { FileName = exePath, UseShellExecute = false };
                 if (!string.IsNullOrWhiteSpace(args)) psi.Arguments = args;
-                // не наследуем CWD FLOMASTER (после автообновления из elevated-PS это System32)
-                var dir = Path.GetDirectoryName(exePath);
+                // не наследуем CWD FLOMASTER (после автообновления из elevated-PS это System32);
+                // файловые запуски передают папку файла
+                var dir = workingDir ?? Path.GetDirectoryName(exePath);
                 if (!string.IsNullOrEmpty(dir)) psi.WorkingDirectory = dir;
 
                 // переопределения ролей -> вариант конфига в %APPDATA% (канон не трогается)
                 string? variantPath = null;
                 if (ocio != null && roleOverrides is { Count: > 0 })
                     variantPath = _ocio.BuildVariant(ocio.Path, roleOverrides, presetName);
-                _ocio.ApplyOcio(psi, ocio, exePath, variantPath);
+                _ocio.ApplyOcio(psi, ocio, exePath, variantPath, nukeInject);
 
                 // env профиля поверх системного окружения ДОЧЕРНЕГО процесса (UseShellExecute=false
                 // делает словарь писабельным; собственное окружение FLOMASTER не трогаем)

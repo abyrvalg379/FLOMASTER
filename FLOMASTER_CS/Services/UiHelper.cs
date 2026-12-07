@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -207,6 +208,37 @@ namespace FLOMASTER.Services
         /// <summary>Нормализация пути для сравнения: слэши в обратные, без хвостового слэша.</summary>
         public static string NormalizePath(string path) =>
             (path ?? "").Replace('/', '\\').TrimEnd('\\');
+
+        /// <summary>
+        /// Preflight файлового запуска: предупреждения об окружении ДО старта DCC (не блокирует).
+        /// Корень проекта недоступен (отвалился NAS), диск почти полон, OCIO-файл пропал —
+        /// лучше узнать до того, как DCC откроется с пустой сценой. Возвращает предупреждения
+        /// через "; " или "" — всё в порядке.
+        /// </summary>
+        public static string PreflightCheck(string filePath, string? projectRoot, string? ocioPath)
+        {
+            var warnings = new List<string>();
+            try
+            {
+                if (!string.IsNullOrEmpty(projectRoot) && !Directory.Exists(projectRoot))
+                    warnings.Add("project root is not reachable");
+                try
+                {
+                    var root = Path.GetPathRoot(Path.GetFullPath(filePath));
+                    if (!string.IsNullOrEmpty(root))
+                    {
+                        var drive = new DriveInfo(root);
+                        if (drive.IsReady && drive.AvailableFreeSpace < 500L * 1024 * 1024)
+                            warnings.Add($"low disk space ({drive.AvailableFreeSpace / (1024 * 1024)} MB left)");
+                    }
+                }
+                catch { /* UNC/сетевые пути не меряем — не мешаем запуску */ }
+                if (!string.IsNullOrEmpty(ocioPath) && !File.Exists(ocioPath))
+                    warnings.Add("OCIO config file is missing");
+            }
+            catch { }
+            return string.Join("; ", warnings);
+        }
 
         /// <summary>История поиска: дедуп без учёта регистра, свежий сверху, cap. Мутирует список.</summary>
         public static void PushSearchHistory(List<string> history, string query, int cap = 10)

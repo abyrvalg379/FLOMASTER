@@ -37,6 +37,8 @@ namespace DccEnLayout
         const int  EnStreakStop = 3;   // сколько подряд EN-проверок считаем «стабильно EN»
 
         static string[] _watched = { "houdini", "houdinifx", "hindie", "houdinicore", "mplay", "maya" };
+        static bool _layoutEnabled = true;   // авто-раскладка (ядро сторожа)
+        static bool _numLockEnabled = false; // NumLock ON при фокусе DCC (--numlock)
         static IntPtr _hklEn = IntPtr.Zero;
         static string _logPath;
         static DateTime _lastLog = DateTime.MinValue;
@@ -54,6 +56,27 @@ namespace DccEnLayout
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
         [DllImport("user32.dll")] static extern int GetKeyboardLayoutList(int nBuff, [Out] IntPtr[] list);
         [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint tid);
+        [DllImport("user32.dll")] static extern short GetKeyState(int nVirtKey);
+        [DllImport("user32.dll")] static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+        const byte VK_NUMLOCK = 0x90;
+        const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
+        const uint KEYEVENTF_KEYUP = 0x0002;
+
+        /// <summary>NumLock ON при входе фокуса в DCC (numpad-навигация Blender/Maya не умирает
+        /// от выключенного NumLock). Уже включён — не трогаем; внутри DCC юзер может выключить —
+        /// вернётся при следующем входе (как и EN-раскладка).</summary>
+        static void EnsureNumLock()
+        {
+            if (!_numLockEnabled) return;
+            try
+            {
+                if ((GetKeyState(VK_NUMLOCK) & 1) != 0) return;
+                keybd_event(VK_NUMLOCK, 0x45, KEYEVENTF_EXTENDEDKEY, UIntPtr.Zero);
+                keybd_event(VK_NUMLOCK, 0x45, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, UIntPtr.Zero);
+                Log("numlock: forced on", true);
+            }
+            catch (Exception ex) { Log("numlock err: " + ex.Message, true); }
+        }
 
         static WinEventProc _proc; // удерживаем делегат от GC
 
@@ -76,20 +99,27 @@ namespace DccEnLayout
         [STAThread]
         static void Main(string[] args)
         {
-            // аргументы = список процессов (без .exe), переопределяющий дефолт
+            // аргументы: --numlock / --nolayout — флаги режима, остальные — список процессов
+            // (без .exe), переопределяющий дефолт
             if (args != null && args.Length > 0)
             {
-                var names = new string[args.Length];
-                for (int i = 0; i < args.Length; i++)
-                    names[i] = (args[i] ?? "").Trim().ToLowerInvariant().Replace(".exe", "");
-                _watched = names;
+                var names = new System.Collections.Generic.List<string>();
+                foreach (var a in args)
+                {
+                    var t = (a ?? "").Trim().ToLowerInvariant();
+                    if (t == "--numlock") { _numLockEnabled = true; continue; }
+                    if (t == "--nolayout") { _layoutEnabled = false; continue; }
+                    names.Add(t.Replace(".exe", ""));
+                }
+                if (names.Count > 0) _watched = names.ToArray();
             }
 
             _logPath = Path.Combine(
                 Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".",
                 "dcc_en_layout.log");
             _hklEn = FindEnglishLayout();
-            if (_hklEn == IntPtr.Zero) { Log("no english layout found, exiting", true); return; }
+            if (_hklEn == IntPtr.Zero && _layoutEnabled) { Log("no english layout found, exiting", true); return; }
+            if (!_layoutEnabled && !_numLockEnabled) { Log("nothing to do (--nolayout without --numlock), exiting", true); return; }
 
             _timer = new System.Windows.Forms.Timer();
             _timer.Interval = 250;
@@ -156,7 +186,7 @@ namespace DccEnLayout
             uint pid;
             GetWindowThreadProcessId(fg, out pid);
             string name;
-            if (IsWatchedProcess(pid, out name)) ArmTimer("poll:" + name);
+            if (IsWatchedProcess(pid, out name)) { EnsureNumLock(); if (_layoutEnabled) ArmTimer("poll:" + name); }
         }
 
         static void OnWinEvent(IntPtr hHook, uint evt, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
@@ -175,7 +205,8 @@ namespace DccEnLayout
                 GetWindowThreadProcessId(fg, out fgpid);
                 if (fgpid != pid) return; // событие DCC, но фокус у другого приложения
 
-                ArmTimer("evt " + evt.ToString("X") + " " + name);
+                EnsureNumLock();
+                if (_layoutEnabled) ArmTimer("evt " + evt.ToString("X") + " " + name);
             }
             catch (Exception ex) { Log("err: " + ex.Message, true); }
         }

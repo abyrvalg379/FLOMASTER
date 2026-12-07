@@ -314,5 +314,46 @@ namespace FLOMASTER.Tests
             Assert.NotNull(loaded.ProjectRootEnv);
             Assert.Empty(loaded.ProjectRootEnv);
         }
+
+        // ---- Зафиксированные роли Blender (self-heal, канон blender52-ocio-defaults) ----
+
+        [Fact]
+        public void Load_BlenderPresetWithoutOverrides_GetsRoleDefaults()
+        {
+            File.WriteAllText(ConfigPath,
+                "{\n  \"theme\": \"maya\",\n  \"presets\": [ { \"name\": \"Blender 5.3\", \"exe\": \"C:\\\\blender\\\\blender.exe\" } ]\n}");
+
+            var loaded = new ConfigManager(_dir).Load();
+
+            var overrides = loaded.Presets[0].RoleOverrides;
+            Assert.NotNull(overrides);
+            Assert.Equal("acescg", overrides["default_byte"]);
+            Assert.Equal("acescg", overrides["texture_paint"]);
+            Assert.Equal("acescg", overrides["matte_paint"]);
+        }
+
+        [Fact]
+        public void Load_PresetWithCustomOverrides_Untouched()
+        {
+            File.WriteAllText(ConfigPath,
+                "{\n  \"theme\": \"maya\",\n  \"presets\": [ { \"name\": \"Blender 5.3\", \"exe\": \"C:\\\\blender\\\\blender.exe\", \"roleOverrides\": { \"default_byte\": \"raw\" } } ]\n}");
+
+            var loaded = new ConfigManager(_dir).Load();
+
+            var overrides = loaded.Presets[0].RoleOverrides;
+            Assert.Single(overrides); // ручная правка юзера главная — self-heal не раздувает
+            Assert.Equal("raw", overrides["default_byte"]);
+        }
+
+        [Fact]
+        public void Load_NonBlenderPreset_OverridesNotForced()
+        {
+            File.WriteAllText(ConfigPath,
+                "{\n  \"theme\": \"maya\",\n  \"presets\": [ { \"name\": \"Maya 2025\", \"exe\": \"C:\\\\maya\\\\maya.exe\" } ]\n}");
+
+            var loaded = new ConfigManager(_dir).Load();
+
+            Assert.Null(loaded.Presets[0].RoleOverrides);
+        }
     }
 }
