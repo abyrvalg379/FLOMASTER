@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-r'''FLOMASTER - Руководство пользователя (RU + EN). Генератор DOCX. Версия V2.8.
+r'''FLOMASTER - Руководство пользователя (RU + EN). Генератор DOCX. Версия V2.9.
 
 Хелперы стиля наследуют семейства STUKACH/LAMPOCHKA/TOCHKA,
 акцент - фирменный оранжевый FLOMASTER #E87D0D.
@@ -208,6 +208,13 @@ def build_ru():
            'OCIO-конфиг главнее). В значениях и аргументах раскрываются токены: %PROJECT_ROOT% — '
            'корень проекта, %FILE% — открываемый файл, %FILE_DIR% — его папка. Статус-бар '
            'подтверждает запуск пометкой «project env: имя_корня».')
+    p(doc, 'Перед файловым запуском лаунчер делает Preflight-проверку: доступность корня '
+           'проекта, свободное место на диске (меньше 500 МБ) и наличие файла OCIO-конфига. '
+           'Проблемы выводятся предупреждением «⚠ …» в статусе и не блокируют запуск; '
+           'галка Preflight checks before opening a file — в Settings.')
+    p(doc, 'Открыть файл можно прямо из проводника: пункт «Открыть в FLOMASTER» в контекстном '
+           'меню запускает файл с полным контекстом — OCIO и env корня, токены, папка файла '
+           'как рабочий каталог. То же из консоли: FLOMASTER.exe --open "путь\\к\\файлу".')
 
     h1(doc, '9. Роли OCIO')
     p(doc, 'Панель Roles показывает, во что превращаются ключевые цветовые роли выбранного '
@@ -227,21 +234,30 @@ def build_ru():
            'аргументом -ocio="путь" - лаунчер делает это сам.')
     add_table(doc, [
         ('Приложение', 'Способ'),
-        ('Blender, Maya, Houdini, Nuke, DaVinci Resolve, Substance Painter', 'переменная окружения OCIO'),
+        ('Blender, Maya, Houdini, DaVinci Resolve, Substance Painter', 'переменная окружения OCIO'),
+        ('Nuke', 'внедрение в колор-менеджмент (по умолчанию); опционально переменная OCIO'),
         ('Unreal Engine', 'аргумент -ocio='),
     ], [9.6, 7.4])
-    p(doc, 'Nuke: переменная задаёт и лочит конфиг - Nuke сообщит «OCIO environment variable '
-           'is set» и отключит смену конфига изнутри. Режим колор-менеджмента хранится в самом '
-           'скрипте: в новом .nk один раз переведите Project Settings → Color → color management '
-           'в OCIO. Начиная с Nuke 16 редакции Nuke, NukeX и Studio собраны в одном бинарнике - '
-           'лаунчер показывает обе плитки, NukeX запускается флагом --nukex и несёт родную иконку.')
+    p(doc, 'Nuke: по умолчанию конфиг внедряется в собственный колор-менеджмент Nuke - '
+           'плагин-скрипт (через NUKE_PATH) переводит Project Settings в режим OCIO и '
+           'указывает конфиг лаунчера автоматически. Переменная окружения не задаётся: '
+           'конфиг можно переключать изнутри сессии, собственные NUKE_PATH сохраняются. '
+           'Галка Inject OCIO into Nuke color management (instead of env lock) выключает '
+           'внедрение - вернётся прежний режим с переменной OCIO: Nuke сообщит «OCIO '
+           'environment variable is set», залочит смену конфига, и режим колор-менеджмента '
+           'придётся включить вручную в Project Settings → Color. Начиная с Nuke 16 редакции '
+           'Nuke, NukeX и Studio собраны в одном бинарнике - лаунчер показывает обе плитки, '
+           'NukeX запускается флагом --nukex и несёт родную иконку.')
     p(doc, 'В комплекте - ACES 1.2 конфиг (папка ocio/ рядом с exe). В нём заведены строчные '
            'алиасы acescg и raw: это interchange-имена ACES, одинаковые во всех приложениях и '
            'конфигах. Скрипты и пресеты, прописывающие colorspace строкой acescg или raw, '
            'переживают смену конфига - длинные имена вида «ACES - ACEScg» уникальны для '
            'конкретного конфига. Трансформы у алиаса и длинного имени идентичны.')
     p(doc, 'Роли по умолчанию в комплектном конфиге настроены под типовой цикл текстур: '
-           '8-битные изображения открываются как raw, float-изображения (EXR) - как acescg.')
+           '8-битные изображения открываются как raw, float-изображения (EXR) - как acescg. '
+           'Для пресетов Blender лаунчер переопределяет роли default_byte/texture_paint/'
+           'matte_paint на acescg (текстуры в ACEScg приходят в acescg любым способом); '
+           'переопределения видны в панели Roles и сбрасываются кнопкой Reset.')
 
     h1(doc, '11. Темы и шапка окна')
     p(doc, 'Семь цветовых схем - по одной на приложение из пайплайна. Тема меняется в Settings '
@@ -265,9 +281,11 @@ def build_ru():
            'результат; незаданные цвета наследуются от базовой темы (basedOn).')
 
     h1(doc, '12. Настройки')
-    p(doc, 'В маленьком окне настройки собраны в панель Settings; в дашборде — футер из трёх '
-           'групп: THEME (тема и конфиг по умолчанию), BEHAVIOUR (хоткей, режимы старта и '
-           '«поверх окон»), MAINTENANCE (рескан, пути сканирования, SYNC, ярлыки, лог).')
+    p(doc, 'Настройки собраны в диалог Settings (Ctrl+,): секции BEHAVIOUR, LAUNCH, POWER, '
+           'THEME, PROFILES & COLOR и MAINTENANCE. В маленьком окне — панель Settings, в '
+           'дашборде — футер из групп THEME (тема и конфиг по умолчанию), BEHAVIOUR (хоткей, '
+           'режимы старта и «поверх окон»), MAINTENANCE (рескан, пути сканирования, SYNC, '
+           'ярлыки, лог).')
     add_table(doc, [
         ('Параметр', 'Что делает'),
         ('Check for updates on start', 'проверка автообновления при старте'),
@@ -282,6 +300,11 @@ def build_ru():
         ('Launcher animation', 'включить/выключить анимацию панелей'),
         ('Default OCIO', 'конфиг по умолчанию для запусков из трея; дефолтным может стать и встроенный конфиг (ACES 1.3 / 2.0 Studio)'),
         ('Edit custom theme…', 'визуальный редактор своей темы: палитра, hex, превью, сохранение и применение'),
+        ('Inject OCIO into Nuke color management (instead of env lock)', 'конфиг лаунчера внедряется в колор-менеджмент Nuke без переменной окружения — конфиг можно менять изнутри сессии'),
+        ('NumLock on in DCC (Houdini/Maya)', 'NumLock включается при входе в приложение — цифровая навигация работает независимо от состояния клавиатуры'),
+        ('Preflight checks before opening a file', 'проверка корня проекта, места на диске и файла OCIO перед файловым запуском (⚠ в статусе, не блокирует)'),
+        ('High performance power plan while DCC runs', 'схема питания High Performance, пока открыто приложение; прежняя схема восстанавливается после'),
+        ('Explorer context menu: Open in FLOMASTER', 'пункт «Открыть в FLOMASTER» в контекстном меню проводника для файлов проектов'),
         ('Scan paths', 'дополнительные папки для автоскана'),
         ('SYNC', 'экспорт/импорт настроек для переноса на другую машину'),
         ('Shortcuts', 'ярлыки в меню Пуск и на рабочем столе'),
@@ -291,6 +314,9 @@ def build_ru():
     p(doc, 'Закрытие окна сворачивает лаунчер в системный трей - он продолжает работать. Меню '
            'трея: быстрый запуск пресетов, секция PROFILES (запуск профилей одной кнопкой) и '
            'показ окна. Выход - Quit в меню трея.')
+    p(doc, 'ПКМ по иконке в таскбаре - jumplist с категориями Projects (закреплённые и '
+           'недавние файлы) и Profiles (запуск профилей). Пункт «Открыть в FLOMASTER», '
+           'jumplist и плагин Nuke восстанавливаются сами при каждом старте лаунчера.')
     p(doc, 'В дашборде чип Log выдвигает шторку журнала (последние 200 записей, текст копируется). '
            'В маленьком окне кнопка Log открывает окно журнала сбоку от лаунчера. В журнале каждый '
            'запуск: время, пользователь, приложение, конфиг OCIO, код возврата. Строка '
@@ -302,9 +328,12 @@ def build_ru():
     p(doc, 'FLOMASTER.exe --list-profiles', bullet=False, italic=True)
     p(doc, 'FLOMASTER.exe --launch "Профиль"', bullet=False, italic=True)
     p(doc, 'FLOMASTER.exe --launch "Профиль" --project "D:\\проекты\\А\\shot_042.blend"', bullet=False, italic=True)
+    p(doc, 'FLOMASTER.exe --open "D:\\проекты\\А\\shot_042.blend"', bullet=False, italic=True)
     p(doc, 'Профиль разворачивается в приложение + OCIO-конфиг + аргументы - та же среда, что и '
            'ручной запуск. --project добавляет файл к аргументам профиля (или подставляется '
-           'вместо плейсхолдера {file}, если он есть в аргументах профиля).')
+           'вместо плейсхолдера {file}, если он есть в аргументах профиля). --open открывает '
+           'файл проекта тем же пайплайном, что клик в Projects: приложение по расширению, '
+           'OCIO и env корня, токены.')
     add_table(doc, [
         ('Код возврата', 'Значение'),
         ('0', 'запущено успешно'),
@@ -553,6 +582,14 @@ def build_en():
            'the OCIO config still wins). Tokens expand in values and arguments: %PROJECT_ROOT% — '
            'the project root, %FILE% — the opened file, %FILE_DIR% — its folder. The status bar '
            'confirms such launches with "project env: root_name".')
+    p(doc, 'Before opening a file the launcher runs a preflight check: the project root is '
+           'reachable, the disk has free space (above 500 MB) and the OCIO config file exists. '
+           'Problems appear as a "⚠ …" warning in the status bar and never block the launch; '
+           'the Preflight checks before opening a file toggle is in Settings.')
+    p(doc, 'You can open a file right from Explorer: the "Open in FLOMASTER" context menu item '
+           'launches the file with the full context — the root OCIO and env, tokens, the file '
+           'folder as the working directory. The same from the console: FLOMASTER.exe --open '
+           '"path\\to\\file".')
 
     h1(doc, '9. OCIO roles')
     p(doc, 'The Roles panel shows what the key color roles of the selected config resolve to '
@@ -571,22 +608,30 @@ def build_en():
            'as a -ocio="path" argument - the launcher does that for you.')
     add_table(doc, [
         ('Application', 'Method'),
-        ('Blender, Maya, Houdini, Nuke, DaVinci Resolve, Substance Painter', 'OCIO environment variable'),
+        ('Blender, Maya, Houdini, DaVinci Resolve, Substance Painter', 'OCIO environment variable'),
+        ('Nuke', 'color-management injection (default); the OCIO variable is optional'),
         ('Unreal Engine', '-ocio= argument'),
     ], [9.6, 7.4])
-    p(doc, 'Nuke: the variable provides and locks the config - Nuke shows "OCIO environment '
-           'variable is set" and disables switching configs from inside. The project '
-           'color-management mode lives in the script itself: in a new .nk set Project Settings '
-           '→ Color → color management to OCIO once. Since Nuke 16, Nuke, NukeX and Studio ship '
-           'as one binary - the launcher shows both tiles; NukeX runs via the --nukex flag and '
-           'carries its native icon.')
+    p(doc, 'Nuke: by default the config is injected into Nuke\'s own color management - a '
+           'plugin script (via NUKE_PATH) switches Project Settings to the OCIO mode and '
+           'points Nuke at the launcher config automatically. The environment variable is not '
+           'set: the config can be switched from inside the session and your own NUKE_PATH is '
+           'preserved. The Inject OCIO into Nuke color management (instead of env lock) toggle '
+           'turns the injection off - the old variable-based mode returns: Nuke shows "OCIO '
+           'environment variable is set", locks config switching, and the color-management '
+           'mode has to be enabled manually in Project Settings → Color. Since Nuke 16, Nuke, '
+           'NukeX and Studio ship as one binary - the launcher shows both tiles; NukeX runs '
+           'via the --nukex flag and carries its native icon.')
     p(doc, 'The bundled ACES 1.2 config (the ocio/ folder next to the exe) defines lowercase '
            'aliases acescg and raw: interchange ACES names identical across applications and '
            'configs. Scripts and presets that set a colorspace by the acescg or raw string '
            'survive config changes - long names like "ACES - ACEScg" are unique to one config. '
            'The transforms behind an alias and its long name are identical.')
     p(doc, 'Default roles in the bundled config are tuned for a typical texture cycle: 8-bit '
-           'images open as raw, float images (EXR) - as acescg.')
+           'images open as raw, float images (EXR) - as acescg. For Blender presets the '
+           'launcher overrides the default_byte/texture_paint/matte_paint roles to acescg '
+           '(ACEScg textures arrive as acescg either way); overrides are visible in the Roles '
+           'panel and reset with the Reset button.')
 
     h1(doc, '11. Themes and the window chrome')
     p(doc, 'Seven color schemes - one per application in the pipeline. Switch the theme in '
@@ -610,9 +655,11 @@ def build_en():
            'and applies the result immediately; untouched colors are inherited from the basedOn theme.')
 
     h1(doc, '12. Settings')
-    p(doc, 'The small window collects settings in the Settings panel; the dashboard footer groups '
-           'them into three blocks: THEME (theme and the default config), BEHAVIOUR (hotkey, '
-           'startup and always-on-top modes), MAINTENANCE (rescan, scan paths, SYNC, shortcuts, log).')
+    p(doc, 'Settings live in the Settings dialog (Ctrl+,): sections BEHAVIOUR, LAUNCH, POWER, '
+           'THEME, PROFILES & COLOR and MAINTENANCE. The small window collects them in the '
+           'Settings panel; the dashboard footer groups them into THEME (theme and the default '
+           'config), BEHAVIOUR (hotkey, startup and always-on-top modes), MAINTENANCE (rescan, '
+           'scan paths, SYNC, shortcuts, log).')
     add_table(doc, [
         ('Setting', 'What it does'),
         ('Check for updates on start', 'auto-update check at launch'),
@@ -627,6 +674,11 @@ def build_en():
         ('Launcher animation', 'enable/disable panel animation'),
         ('Default OCIO', 'default config for tray launches; a built-in config (ACES 1.3 / 2.0 Studio) can be the default too'),
         ('Edit custom theme…', 'visual editor of your own theme: palette, hex, preview, save and apply'),
+        ('Inject OCIO into Nuke color management (instead of env lock)', 'the launcher config is injected into Nuke color management without the environment variable — the config can be switched from inside the session'),
+        ('NumLock on in DCC (Houdini/Maya)', 'NumLock turns on when entering a DCC — numpad navigation works regardless of the keyboard state'),
+        ('Preflight checks before opening a file', 'checks the project root, disk space and the OCIO file before a file launch (⚠ in the status, never blocks)'),
+        ('High performance power plan while DCC runs', 'the High Performance power scheme while an application is open; the previous scheme is restored afterwards'),
+        ('Explorer context menu: Open in FLOMASTER', 'the "Open in FLOMASTER" Explorer context menu item for project files'),
         ('Scan paths', 'extra folders for the auto-scan'),
         ('SYNC', 'export/import settings to move them to another machine'),
         ('Shortcuts', 'Start Menu and desktop shortcuts'),
@@ -636,6 +688,9 @@ def build_en():
     p(doc, 'Closing the window minimizes the launcher to the system tray - it keeps running. The '
            'tray menu offers quick launch of presets, a PROFILES section (one-click profile '
            'launches) and the window itself. Quit — in the tray menu.')
+    p(doc, 'Right-click the taskbar icon - a jump list with the Projects (pinned and recent '
+           'files) and Profiles (profile launches) categories. The "Open in FLOMASTER" menu '
+           'item, the jump list and the Nuke plugin all self-recover on every launcher start.')
     p(doc, 'In the dashboard the Log chip pulls up a log drawer (last 200 entries, copyable text). '
            'In the small window the Log button opens the log window beside the launcher. Every '
            'launch is logged: timestamp, user, application, OCIO config, exit code. A "Set '
@@ -647,9 +702,12 @@ def build_en():
     p(doc, 'FLOMASTER.exe --list-profiles', bullet=False, italic=True)
     p(doc, 'FLOMASTER.exe --launch "Profile"', bullet=False, italic=True)
     p(doc, 'FLOMASTER.exe --launch "Profile" --project "D:\\projects\\A\\shot_042.blend"', bullet=False, italic=True)
+    p(doc, 'FLOMASTER.exe --open "D:\\projects\\A\\shot_042.blend"', bullet=False, italic=True)
     p(doc, 'A profile resolves to application + OCIO config + arguments - the same environment as '
            'a manual launch. --project appends the file to the profile arguments (or substitutes '
-           'the {file} placeholder if the profile has one).')
+           'the {file} placeholder if the profile has one). --open opens a project file through '
+           'the same pipeline as a click in Projects: the application by extension, the root '
+           'OCIO and env, tokens.')
     add_table(doc, [
         ('Exit code', 'Meaning'),
         ('0', 'launched successfully'),
