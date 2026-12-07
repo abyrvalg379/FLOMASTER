@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-r'''FLOMASTER - Руководство пользователя (RU + EN). Генератор DOCX. Версия V2.9.2.
+r'''FLOMASTER - Руководство пользователя (RU + EN). Генератор DOCX. Версия V2.9.3.
 
 Хелперы стиля наследуют семейства STUKACH/LAMPOCHKA/TOCHKA,
 акцент - фирменный оранжевый FLOMASTER #E87D0D.
@@ -311,7 +311,7 @@ def build_ru():
         ('Edit custom theme…', 'визуальный редактор своей темы: палитра, hex, превью, сохранение и применение'),
         ('Inject OCIO into Nuke color management (instead of env lock)', 'конфиг лаунчера внедряется в колор-менеджмент Nuke без переменной окружения — конфиг можно менять изнутри сессии'),
         ('NumLock on focus (DCC)', 'NumLock включается при входе в приложение — цифровая навигация работает независимо от состояния клавиатуры'),
-        ('All applications (not only DCC)', 'сторож раскладки и NumLock действует во всех приложениях, а не только в списке DCC (Houdini/Maya/mplay) — хоткеи везде остаются на тех же физических клавишах; выключите, чтобы вернуться к списку DCC'),
+        ('All launcher apps (not only Houdini/Maya)', 'сторож раскладки и NumLock действует во всех приложениях лаунчера (Blender, Nuke, Substance Painter и остальные пресеты), а не только в списке Houdini/Maya — хоткеи везде остаются на тех же физических клавишах; выключите, чтобы оставить только Houdini/Maya'),
         ('Preflight checks before opening a file', 'проверка корня проекта, места на диске и файла OCIO перед файловым запуском (⚠ в статусе, не блокирует)'),
         ('High performance power plan while DCC runs', 'схема питания High Performance, пока открыто приложение; прежняя схема восстанавливается после'),
         ('Explorer context menu: Open in FLOMASTER', 'пункт «Открыть в FLOMASTER» в контекстном меню проводника для файлов проектов'),
@@ -695,7 +695,7 @@ def build_en():
         ('Edit custom theme…', 'visual editor of your own theme: palette, hex, preview, save and apply'),
         ('Inject OCIO into Nuke color management (instead of env lock)', 'the launcher config is injected into Nuke color management without the environment variable — the config can be switched from inside the session'),
         ('NumLock on focus (DCC)', 'NumLock turns on when entering an app — numpad navigation works regardless of the keyboard state'),
-        ('All applications (not only DCC)', 'the keyboard guard covers every application, not only the DCC list (Houdini/Maya/mplay) — hotkeys stay on the same physical keys everywhere; untick to return to the DCC-only list'),
+        ('All launcher apps (not only Houdini/Maya)', 'the keyboard guard covers every application configured in the launcher (Blender, Nuke, Substance Painter and the rest of your presets), not only the Houdini/Maya list — hotkeys stay on the same physical keys in all of them; untick to keep only the Houdini/Maya list'),
         ('Preflight checks before opening a file', 'checks the project root, disk space and the OCIO file before a file launch (⚠ in the status, never blocks)'),
         ('High performance power plan while DCC runs', 'the High Performance power scheme while an application is open; the previous scheme is restored afterwards'),
         ('Explorer context menu: Open in FLOMASTER', 'the "Open in FLOMASTER" Explorer context menu item for project files'),
