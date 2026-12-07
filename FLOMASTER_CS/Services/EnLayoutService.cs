@@ -40,15 +40,33 @@ namespace FLOMASTER.Services
                 Apply();
         }
 
-        /// <summary>Аргументы сторожа: --all — весь софт (не только DCC-список),
-        /// --numlock — NumLock ON при фокусе, --nolayout — авто-раскладка выключена
-        /// (сторож живёт только ради NumLock).</summary>
-        private static string BuildGuardArgs(MainViewModel vm)
+        /// <summary>Аргументы сторожа: --numlock — NumLock ON при фокусе, --nolayout —
+        /// авто-раскладка выключена (сторож живёт только ради NumLock). Список процессов:
+        /// при включённом «All launcher apps» — ВСЕ приложения лаунчера (имена процессов из
+        /// путей пресетов: Blender, Nuke, Painter…) ПЛЮС классические Houdini/Maya/mplay;
+        /// иначе — дефолт сторожа (только Houdini/Maya). Имена с пробелами — в кавычках.</summary>
+        public static string BuildGuardArgs(MainViewModel vm)
         {
             var parts = new System.Collections.Generic.List<string>();
             if (!vm.EnLayoutEnabled) parts.Add("--nolayout");
             if (vm.NumLockEnabled) parts.Add("--numlock");
-            if (vm.EnLayoutAllApps) parts.Add("--all");
+            if (vm.EnLayoutAllApps)
+            {
+                var names = new System.Collections.Generic.SortedSet<string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    "houdini", "houdinifx", "hindie", "houdinicore", "mplay", "maya"
+                };
+                foreach (var p in vm.Presets)
+                {
+                    var n = System.IO.Path.GetFileNameWithoutExtension(p.Exe ?? "");
+                    if (!string.IsNullOrWhiteSpace(n)) names.Add(n);
+                }
+                foreach (var n in names)
+                {
+                    var ln = n.ToLowerInvariant();
+                    parts.Add(ln.Contains(' ') ? "\"" + ln + "\"" : ln);
+                }
+            }
             return string.Join(" ", parts);
         }
 

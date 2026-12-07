@@ -97,8 +97,9 @@ namespace FLOMASTER.Models
         /// процесс) применяет EnLayoutService — сторож живёт независимо от лаунчера.</summary>
         public bool EnLayoutEnabled { get; set; } = false;
 
-        /// <summary>Сторож раскладки/NumLock на ВЕСЬ софт, не только DCC-список (--all сторожа).
-        /// false — прежний режим: только Houdini/Maya/mplay. Юзер 07.12: «развернуть на весь софт».</summary>
+        /// <summary>Сторож раскладки/NumLock на ВСЕ приложения лаунчера (пресеты: Blender, Nuke,
+        /// Painter…), а не только на список Houdini/Maya. false — прежний узкий список.
+        /// Юзер 08.12: «расширить на все остальные приложения (Nuke, Blender, SP и тд)».</summary>
         public bool EnLayoutAllApps { get; set; } = true;
 
         /// <summary>Nuke (scope B): инжект OCIO в нативный колор-менеджмент Nuke (project config

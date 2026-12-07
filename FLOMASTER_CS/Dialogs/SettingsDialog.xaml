@@ -405,8 +405,8 @@
                                   ToolTip="Entering the app switches the keyboard to English automatically — Russian layout breaks hotkeys (Alt+Shift inside still works)"/>
                         <CheckBox Style="{StaticResource DlgCheck}" Content="NumLock on focus (DCC)" IsChecked="{Binding NumLockEnabled}"
                                   ToolTip="Entering an app turns NumLock on — numpad navigation (Blender views, Maya marking menus) works regardless of the keyboard state. Uses the same background guard as Auto EN layout"/>
-                        <CheckBox Style="{StaticResource DlgCheck}" Content="All applications (not only DCC)" IsChecked="{Binding EnLayoutAllApps}"
-                                  ToolTip="Keyboard guard works for every application, not only the DCC list (Houdini/Maya/mplay) — hotkeys stay on the same physical keys everywhere. Applies to both Auto EN layout and NumLock. Disable to return to the DCC-only list"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="All launcher apps (not only Houdini/Maya)" IsChecked="{Binding EnLayoutAllApps}"
+                                  ToolTip="The keyboard guard covers every application configured in the launcher (Blender, Nuke, Substance Painter, …) plus the classic Houdini/Maya list — hotkeys stay on the same physical keys in all of them. Applies to both Auto EN layout and NumLock. Disable to keep only the Houdini/Maya list"/>
                         <WrapPanel>
                             <Button Style="{StaticResource DlgBtn}" Command="{Binding RescanCommand}" Content="Rescan apps"/>
                             <Button Style="{StaticResource DlgBtn}" Command="{Binding AddScanPathCommand}" Content="Add scan path"/>
