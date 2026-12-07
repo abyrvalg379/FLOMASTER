@@ -35,17 +35,20 @@ namespace FLOMASTER.Services
         private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(MainViewModel.EnLayoutEnabled)
-                || e.PropertyName == nameof(MainViewModel.NumLockEnabled))
+                || e.PropertyName == nameof(MainViewModel.NumLockEnabled)
+                || e.PropertyName == nameof(MainViewModel.EnLayoutAllApps))
                 Apply();
         }
 
-        /// <summary>Аргументы сторожа: --numlock — NumLock ON при фокусе DCC,
-        /// --nolayout — авто-раскладка выключена (сторож живёт только ради NumLock).</summary>
+        /// <summary>Аргументы сторожа: --all — весь софт (не только DCC-список),
+        /// --numlock — NumLock ON при фокусе, --nolayout — авто-раскладка выключена
+        /// (сторож живёт только ради NumLock).</summary>
         private static string BuildGuardArgs(MainViewModel vm)
         {
             var parts = new System.Collections.Generic.List<string>();
             if (!vm.EnLayoutEnabled) parts.Add("--nolayout");
             if (vm.NumLockEnabled) parts.Add("--numlock");
+            if (vm.EnLayoutAllApps) parts.Add("--all");
             return string.Join(" ", parts);
         }
 
@@ -80,7 +83,7 @@ namespace FLOMASTER.Services
             if (changed)
             {
                 KillProcess(ExeName); // exe может быть запущен — файл залочен
-                File.WriteAllBytes(TargetPath, bytes);
+                WriteExeWithRetry(TargetPath, bytes);
             }
 
             // аргументы запуска: смена режима требует перезапуска сторожа (живой процесс
@@ -154,8 +157,23 @@ namespace FLOMASTER.Services
 
         private static void KillProcess(string name)
         {
-            foreach (var p in Process.GetProcessesByName(name))
+            var list = Process.GetProcessesByName(name);
+            foreach (var p in list)
                 try { p.Kill(); } catch { /* уже умер */ }
+            // убитый процесс держит файл замком до собственного выхода: дождаться,
+            // иначе WriteAllBytes падает «file is being used by another process»
+            // (грабля 07.12: деплой сторожа отменялся целиком, exe оставался старый)
+            foreach (var p in list)
+                try { p.WaitForExit(3000); } catch { /* не ждался — ретрай записи справится */ }
+        }
+
+        private static void WriteExeWithRetry(string path, byte[] bytes)
+        {
+            for (int i = 1; ; i++)
+            {
+                try { File.WriteAllBytes(path, bytes); return; }
+                catch (IOException) when (i < 3) { System.Threading.Thread.Sleep(300); }
+            }
         }
 
         private static byte[]? ReadEmbeddedExe()

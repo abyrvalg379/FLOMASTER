@@ -49,7 +49,13 @@ namespace FLOMASTER.Models
 
         public override void Write(Utf8JsonWriter writer, List<RecentEntry> value, JsonSerializerOptions options)
         {
-            JsonSerializer.Serialize(writer, value, options);
+            // СОВМЕСТИМОСТЬ: в JSON — только строки путей! Объекты в recentFiles ломали старые
+            // сборки (≤2.6.x читают List<string> и объявляли конфиг БИТЫМ — 07.12 инстанс из
+            // out\v2.6.3 затёр проекты через дурability-восстановление). Метки времени едут
+            // параллельным ключом recentOpened (Config.RecentOpened, см. ConfigManager).
+            writer.WriteStartArray();
+            foreach (var e in value) writer.WriteStringValue(e.Path);
+            writer.WriteEndArray();
         }
     }
 
@@ -61,9 +67,15 @@ namespace FLOMASTER.Models
         public List<Preset> Presets { get; set; } = new();
         public List<Profile> Profiles { get; set; } = new();
 
-        /// <summary>Недавние файлы (2.7+: записи с временем; конфиги до 2.7 — строки, мигрирует конвертер).</summary>
+        /// <summary>Недавние файлы (2.7+: записи с временем; конфиги до 2.7 — строки, мигрирует конвертер).
+        /// В JSON пишется СТРОКАМИ путей (legacy-совместимость со старыми сборками).</summary>
         [JsonConverter(typeof(RecentEntryListConverter))]
         public List<RecentEntry> RecentFiles { get; set; } = new();
+
+        /// <summary>Метки времени RecentFiles (ISO, позиционно к recentFiles) — параллельный
+        /// legacy-ключ: старые сборки его не знают и игнорируют (при их сохранении метки
+        /// теряются — приемлемо), новые возвращают их на место в ConfigManager.Deserialize.</summary>
+        public List<string> RecentOpened { get; set; } = new();
 
         /// <summary>Закреплённые файлы проектов — всегда сверху списка PROJECTS.</summary>
         public List<string> PinnedProjectFiles { get; set; } = new();
@@ -84,6 +96,10 @@ namespace FLOMASTER.Models
         /// Преференс едет в SettingsExport; машинный эффект (exe в %LOCALAPPDATA%, HKCU Run,
         /// процесс) применяет EnLayoutService — сторож живёт независимо от лаунчера.</summary>
         public bool EnLayoutEnabled { get; set; } = false;
+
+        /// <summary>Сторож раскладки/NumLock на ВЕСЬ софт, не только DCC-список (--all сторожа).
+        /// false — прежний режим: только Houdini/Maya/mplay. Юзер 07.12: «развернуть на весь софт».</summary>
+        public bool EnLayoutAllApps { get; set; } = true;
 
         /// <summary>Nuke (scope B): инжект OCIO в нативный колор-менеджмент Nuke (project config
         /// через plugin-скрипт в NUKE_PATH) вместо env-лока. false — старое поведение (env OCIO).</summary>
@@ -323,6 +339,9 @@ namespace FLOMASTER.Models
 
         /// <summary>Nullable: экспорты до v2.9 поля не несут — null не трогает текущее состояние.</summary>
         public bool? NumLockEnabled { get; set; }
+
+        /// <summary>Nullable: экспорты до этой версии поля не несут — null не трогает текущее состояние.</summary>
+        public bool? EnLayoutAllApps { get; set; }
         public List<Profile> Profiles { get; set; } = new();
         public List<string> ProjectRoots { get; set; } = new();
     }

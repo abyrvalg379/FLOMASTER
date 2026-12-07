@@ -315,6 +315,43 @@ namespace FLOMASTER.Tests
             Assert.Empty(loaded.ProjectRootEnv);
         }
 
+        // ---- Legacy-совместимость recentFiles (бомба старых сборок, инцидент 07.12) ----
+
+        [Fact]
+        public void Save_RecentFiles_WrittenAsLegacyStrings()
+        {
+            // старые сборки ≤2.6.x читают List<string>: объекты в recentFiles объявлялись
+            // «битым конфигом» и дурability-восстановление затирало проекты (07.12)
+            var store = new ConfigManager(_dir);
+            var cfg = new Config();
+            cfg.RecentFiles.Add(new RecentEntry
+                { Path = @"D:\p\a.nk", LastOpened = new DateTime(2026, 12, 5, 7, 29, 36) });
+            store.Save(cfg);
+
+            var json = File.ReadAllText(ConfigPath);
+            Assert.Contains("\"recentFiles\":[\"D:\\\\p\\\\a.nk\"]", json.Replace(" ", "").Replace("\r", "").Replace("\n", ""));
+            Assert.DoesNotContain("lastOpened", json); // объектов в legacy-ключе нет
+            Assert.Contains("recentOpened", json);     // метки времени — параллельным ключом
+        }
+
+        [Fact]
+        public void SaveLoad_RoundTrip_KeepsLastOpened_ViaRecentOpened()
+        {
+            var store = new ConfigManager(_dir);
+            var cfg = new Config();
+            var ts = new DateTime(2026, 12, 5, 7, 29, 36);
+            cfg.RecentFiles.Add(new RecentEntry { Path = @"D:\p\a.nk", LastOpened = ts });
+            cfg.RecentFiles.Add(new RecentEntry { Path = @"D:\p\b.blend" }); // без метки
+            store.Save(cfg);
+
+            var loaded = new ConfigManager(_dir).Load();
+
+            Assert.Equal(2, loaded.RecentFiles.Count);
+            Assert.Equal(@"D:\p\a.nk", loaded.RecentFiles[0].Path);
+            Assert.Equal(ts, loaded.RecentFiles[0].LastOpened); // метка вернулась из recentOpened
+            Assert.Equal(DateTime.MinValue, loaded.RecentFiles[1].LastOpened);
+        }
+
         // ---- Зафиксированные роли Blender (self-heal, канон blender52-ocio-defaults) ----
 
         [Fact]

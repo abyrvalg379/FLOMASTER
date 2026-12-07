@@ -401,10 +401,12 @@
                         </ListBox>
                         <TextBlock Style="{StaticResource DlgDim}" Text="Folders scanned for DCC applications on every rescan." Margin="0,0,0,8"/>
                         <TextBlock Text="MAINTENANCE" Style="{StaticResource DlgHeader}"/>
-                        <CheckBox Style="{StaticResource DlgCheck}" Content="Auto EN layout (Houdini/Maya)" IsChecked="{Binding EnLayoutEnabled}"
-                                  ToolTip="Entering Houdini/Maya switches the keyboard to English automatically — Russian layout breaks DCC hotkeys (Alt+Shift inside still works)"/>
-                        <CheckBox Style="{StaticResource DlgCheck}" Content="NumLock on in DCC (Houdini/Maya)" IsChecked="{Binding NumLockEnabled}"
-                                  ToolTip="Entering a DCC turns NumLock on — numpad navigation (Blender views, Maya marking menus) works regardless of the keyboard state. Uses the same background guard as Auto EN layout"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="Auto EN layout (DCC)" IsChecked="{Binding EnLayoutEnabled}"
+                                  ToolTip="Entering the app switches the keyboard to English automatically — Russian layout breaks hotkeys (Alt+Shift inside still works)"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="NumLock on focus (DCC)" IsChecked="{Binding NumLockEnabled}"
+                                  ToolTip="Entering an app turns NumLock on — numpad navigation (Blender views, Maya marking menus) works regardless of the keyboard state. Uses the same background guard as Auto EN layout"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="All applications (not only DCC)" IsChecked="{Binding EnLayoutAllApps}"
+                                  ToolTip="Keyboard guard works for every application, not only the DCC list (Houdini/Maya/mplay) — hotkeys stay on the same physical keys everywhere. Applies to both Auto EN layout and NumLock. Disable to return to the DCC-only list"/>
                         <WrapPanel>
                             <Button Style="{StaticResource DlgBtn}" Command="{Binding RescanCommand}" Content="Rescan apps"/>
                             <Button Style="{StaticResource DlgBtn}" Command="{Binding AddScanPathCommand}" Content="Add scan path"/>

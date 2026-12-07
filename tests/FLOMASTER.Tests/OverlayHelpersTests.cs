@@ -217,5 +217,36 @@ namespace FLOMASTER.Tests
             Assert.Null(UiHelper.FindDeepestProjectRoot(@"D:\temp\x.ma", roots));
             Assert.Null(UiHelper.FindDeepestProjectRoot(@"D:\shows\alpha\x.ma", new[] { "" }));
         }
+
+        [Fact]
+        public void EaseGlide_EndpointsClamped_UniformSpeed()
+        {
+            Assert.Equal(0, UiHelper.EaseGlide(0), 6);
+            Assert.Equal(1, UiHelper.EaseGlide(1), 6);
+            Assert.Equal(0, UiHelper.EaseGlide(-1), 6); // вне диапазона клампится
+            Assert.Equal(1, UiHelper.EaseGlide(2), 6);
+            Assert.Equal(0.5, UiHelper.EaseGlide(0.5), 6); // середина — ровно в полпути
+            // равномерность: за первую четверть пройдено ~0.22 (±20% от линейного 0.25),
+            // зеркальная симметрия второй половины
+            double q = UiHelper.EaseGlide(0.25);
+            Assert.InRange(q, 0.18, 0.25);
+            Assert.Equal(1 - q, UiHelper.EaseGlide(0.75), 6);
+        }
+
+        [Fact]
+        public void LerpRect_EndpointsExact_MidpointLinear()
+        {
+            var a = new System.Windows.Rect(2140, 0, 420, 1392); // компакт у правого края
+            var b = new System.Windows.Rect(0, 0, 2560, 1392);   // дашборд — рабочая область
+            Assert.Equal(a, UiHelper.LerpRect(a, b, 0));
+            Assert.Equal(b, UiHelper.LerpRect(a, b, 1));
+            Assert.Equal(a, UiHelper.LerpRect(a, b, -1)); // кламп к краям
+            Assert.Equal(b, UiHelper.LerpRect(a, b, 2));
+            var m = UiHelper.LerpRect(a, b, 0.5);
+            Assert.Equal(1070, m.X, 3);
+            Assert.Equal(1490, m.Width, 3);
+            Assert.Equal(0, m.Y, 3);
+            Assert.Equal(1392, m.Height, 3);
+        }
     }
 }

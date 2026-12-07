@@ -139,6 +139,29 @@ namespace FLOMASTER.Services
             return ComputeCompactBounds(defaultWorkArea, marginVertical, marginRight);
         }
 
+        /// <summary>Кривая скольжения формы ⇱/⇩: равномерная скорость (±20% от средней)
+        /// с мягкими концами. ease-in-out юзером отвергнут («выезд должен быть равномерным» —
+        /// разгон/торможение читались как рывки); скольжение — почти линейное.</summary>
+        public static double EaseGlide(double t)
+        {
+            if (t <= 0) return 0;
+            if (t >= 1) return 1;
+            return t - 0.2 * Math.Sin(2 * Math.PI * t) / (2 * Math.PI);
+        }
+
+        /// <summary>Линейная интерполяция rect (DIP) для растягивания формы ⇱/⇩.
+        /// t вне [0..1] клампится: крайние значения обязаны быть точными.</summary>
+        public static System.Windows.Rect LerpRect(System.Windows.Rect a, System.Windows.Rect b, double t)
+        {
+            if (t <= 0) return a;
+            if (t >= 1) return b;
+            return new System.Windows.Rect(
+                a.X + (b.X - a.X) * t,
+                a.Y + (b.Y - a.Y) * t,
+                a.Width + (b.Width - a.Width) * t,
+                a.Height + (b.Height - a.Height) * t);
+        }
+
         /// <summary>Версионный сегмент «_vNNN»: полный сегмент в любом месте имени (конвенция
         /// владельца: ovfx_w03_roto_v008_mkovalev.nk), ignorecase; за сегментом — разделитель
         /// (_/.) или конец. Хвостовые буквы (shot_v003draft) и v в начале имени (v003_scene) — не версия.</summary>

@@ -87,8 +87,30 @@ namespace FLOMASTER.Services
             PropertyNameCaseInsensitive = true
         };
 
-        private static Config? Deserialize(string json) => JsonSerializer.Deserialize<Config>(json, ReadOptions);
-        private static string Serialize(Config config) => JsonSerializer.Serialize(config, WriteOptions);
+        private static Config? Deserialize(string json)
+        {
+            var config = JsonSerializer.Deserialize<Config>(json, ReadOptions);
+            if (config != null)
+            {
+                // метки времени Recent едут параллельным ключом recentOpened (recentFiles —
+                // строки для старых сборок) — вернуть их на место после десериализации
+                for (int i = 0; i < config.RecentFiles.Count && i < config.RecentOpened.Count; i++)
+                    if (DateTime.TryParse(config.RecentOpened[i], out var t))
+                        config.RecentFiles[i].LastOpened = t;
+            }
+            return config;
+        }
+
+        private static string Serialize(Config config)
+        {
+            // recentFiles пишется строками (legacy: старые сборки ≤2.6.x читают List<string>
+            // и на объектах объявляли конфиг битым — затирание проектов 07.12); метки времени —
+            // позиционно в recentOpened (старые сборки ключ игнорируют)
+            config.RecentOpened = new List<string>();
+            foreach (var e in config.RecentFiles)
+                config.RecentOpened.Add(e.LastOpened == DateTime.MinValue ? "" : e.LastOpened.ToString("o"));
+            return JsonSerializer.Serialize(config, WriteOptions);
+        }
 
         public ConfigManager() : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FLOMASTER")) { }
 

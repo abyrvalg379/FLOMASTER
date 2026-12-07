@@ -152,23 +152,50 @@ namespace FLOMASTER
             _dragLayoutTimer.Start();
         }
 
-        // Переход ⇱/⇩ — в духе старого свапа окон: геометрия прыгает одним кадром, контент готов
-        // ДО прыжка. На время прыжка «пружины» геометрии гаснут (_inFormSwitch): snap к монитору
-        // и StateChanged не должны переписывать bounds ПОСЛЕ программной записи — окно «прилипало»
-        // к краю экрана вторым положением. Живая анимация и кроссфейд-снимок откачены (грабли ниже).
+        // Переход ⇱/⇩: контент готов ДО прыжка (мгновенный путь) либо РАСТЯГИВАЕТСЯ вслед за рамкой
+        // (проба v3 — StartStretchForm ниже). На время перехода «пружины» геометрии гаснут
+        // (_inFormSwitch): snap к монитору и StateChanged не должны переписывать bounds ПОСЛЕ
+        // программной записи — окно «прилипало» к краю экрана вторым положением. Кроссфейд-снимок
+        // и гашение UI откачены («окошко, прилипшее к экрану» / пустые кадры) — не возвращать.
         private bool _inFormSwitch;
         private string? _layoutModeOverride; // фикс режима контента на время перехода (expand — сразу wide)
 
-        // ДЕШЁВАЯ ПРОБА v2: разворачивание ВЛЕВО системной анимацией AnimateWindow (slide,
-        // уровень DWM — контент не пересчитывается, плитки не трясутся). Окно ресайзится
-        // скрытым, затем «выезжает» из правого края одним слайдом.
-        private const int FormAnimMs = 300;
-
-        [System.Runtime.InteropServices.DllImport("user32.dll")]
-        private static extern bool AnimateWindow(IntPtr hwnd, int time, uint flags);
-        private const uint AwActivate = 0x00020000;
-        private const uint AwSlide = 0x00040000;
-        private const uint AwHorNegative = 0x00000002; // появление движением справа налево
+        // ПРОБА v3 ⇱/⇩: плавное РАСТЯГИВАНИЕ (замена слайда AnimateWindow — тот был выездом,
+        // не растягиванием). Геометрия окна едет покадрово одним атомарным SetWindowPos
+        // (интерполяция rect по ease-out); контент НЕ масштабируется («гигантские значки» от
+        // резинового трансформа юзером отвергнуты) — он ПЕРЕКЛАДЫВАЕТСЯ как при обычном
+        // ресайзе: иконки своего размера, едут только слоты. На тике — лишь дешёвый core-layout
+        // (замер: 0.3мс); тяжёлый ApplyDashboardLayout — только на пересечении порога wide/narrow
+        // (структура всегда соответствует текущей ширине) и в финале. Слоты AnimatedWrapPanel
+        // прижаты (PauseAnimations) — «дрожание иконок» (перезапуск слайдов на каждом arrange)
+        // исключено. Финал — один рефлоу под целевым rect.
+        // РЫВКИ (заход 2, юзер: «разжимается рывками, рывки плиток»): тяжёлый кадр посреди
+        // полёта (перестройка на пороге + разворот секций аккордеона разом) тянул таймер через
+        // себя — интерполяция перескакивала кадры. Лечение: (1) кламп шага времени — тяжёлый
+        // кадр = пауза, не прыжок; (2) секции раскрыты ДО движения (снимок свёртки юзера
+        // возвращается на схлопывании); (3) перенос чипов поиска гасится на время полёта.
+        // Сжатие рывков не давало: там перестройка в медленной фазе и контент только теряется.
+        // ПОЛЁТ ⇱/⇩ (заход 6 — по предложению юзера: «пусть плитки исчезают до остановки
+        // расширения и появляются в момент остановки»): контент на время движения СКРЫТ
+        // (Opacity=0, кроме CaptionRow) — пустая панель не может дрожать, артефакты ресайза/
+        // DWM на пустом фоне не видны; плитки появляются ОДНИМ кадром в момент остановки.
+        // Скрытый контент готовится сразу финальным (_layoutModeOverride на весь полёт).
+        // Движение ПОКАДРОВО равномерное: фикс-шаг на кадр (не чаще ~60/с) — неровные кадры
+        // не рвут шаг. Заходы 1-5 (масштаб, живая перекладка, заморозка с обнажением) —
+        // все тряслись; гашение UI здесь ОСОЗНАННЫЙ дизайн юзера (урок «не гасить UI»
+        // относился к лечению мигания, не к этому).
+        private const int StretchSteps = 14; // ≈230мс при 60fps: пустая панель — можно быстрее
+        private bool _stretchActive;
+        private Rect _stretchSrc;
+        private Rect _stretchDst;
+        private long _stretchLastTicks;
+        private int _stretchStep;
+        private IntPtr _stretchHandle;
+        private double _stretchK = 1.0;
+        private (bool Projects, bool Profiles, bool Recent, bool Roles)? _accSnapshot;
+        // растущий токен перехода: фоновые разблокировщики завершённого перехода не должны
+        // снять гейты нового (быстрый повторный клик ⇱/⇩)
+        private int _formSwitchSeq;
 
         // компакт-виджет: то же окно, сжатое в полосу у правого края (аккордеон = narrow-режим)
         private bool _compact;
@@ -342,12 +369,14 @@ namespace FLOMASTER
                 // кнопка формы следует за видимым состоянием (Maximized → ⇩ схлопнуть)
                 Raise(nameof(FormSwitchIcon));
                 Raise(nameof(FormSwitchTooltip));
+                // maximize/minimize на лету убивает растягивание — не воюем с системным состоянием
+                if (_stretchActive && WindowState != WindowState.Normal) CancelStretch();
                 if (_boundsLock || _inFormSwitch) return;
                 // maximize — системная, не форма; его rect не канон компакта (сейвы — только Normal),
                 // restore — назад в форму по сохранённым bounds
                 if (WindowState == WindowState.Normal) ApplyFormBounds();
             };
-            Closing += (_, _) => TrySaveCompactBounds(); // bounds компакта переживают закрытие
+            Closing += (_, _) => { CancelStretch(); TrySaveCompactBounds(); }; // bounds компакта переживают закрытие
             // ширина свободной полосы под панель обновления зависит от фактического размера окна;
             // там же — перестройка колонок по ширине (адаптив, APPEARANCE)
             SizeChanged += (_, _) =>
@@ -362,7 +391,10 @@ namespace FLOMASTER
                 if (_inSizeMove)
                 {
                     // тяга мышью: полный layout-проход — троттлингом (не чаще раза в80мс),
-                    // не на каждый WM_SIZE: per-event инвалидации и есть дрожь контента
+                    // не на каждый WM_SIZE: per-event инвалидации и есть дрожь контента.
+                    // UI на время тяги скрыт (юзер: «при ресайзе вручную плитки тоже пусть
+                    // исчезают») — скрыть по ФАКТУ изменения размера (чистый таск не гасит)
+                    SetContentHidden(true);
                     ScheduleDragLayout();
                     return;
                 }
@@ -371,6 +403,11 @@ namespace FLOMASTER
                 ScheduleCompactSave();
             };
             Loaded += (_, _) => { ComputeUpdatePanelLayout(); ApplyDashboardLayout(); };
+            // ресайз за край мышью — свой (регион вместо rect), системный ResizeBorderThickness=0
+            PreviewMouseMove += Window_PreviewMouseMove;
+            PreviewMouseDown += Window_PreviewMouseDown;
+            PreviewMouseUp += Window_PreviewMouseUp;
+            LostMouseCapture += (_, _) => { if (_edgeDrag) EndEdgeDrag(); };
             // панель обновления — член семьи шторок: появление с анимацией (биндинг видимости не трогаем)
             UpdatePanel.IsVisibleChanged += (_, e) =>
             {
@@ -506,6 +543,7 @@ namespace FLOMASTER
         /// Высота Grid и капы зависят от фактического размера — обновляются каждый вызов.</summary>
         private void ApplyDashboardLayout()
         {
+            if (_stretchActive) return; // полёт: контент скрыт и готов — рефлоу только в финале
             // _layoutModeOverride — переход ⇱/⇩: режим фиксируется на время анимации
             // (expand — сразу wide), иначе ComputeLayoutMode переключил бы его посреди движения
             var mode = _layoutModeOverride
@@ -662,7 +700,7 @@ namespace FLOMASTER
         private void RootScroller_ScrollChanged(object sender, ScrollChangedEventArgs e)
         {
             if (_layoutMode != "narrow") return;
-            if (_inSizeMove || _boundsLock) return; // тяга/программная запись — кромку не трогаем
+            if (_inSizeMove || _boundsLock || _stretchActive) return; // тяга/запись/растягивание — кромку не трогаем
 
             var m = CompactContentMargin(24);
             if (Math.Abs(ContentGrid.Margin.Right - m.Right) > 0.25) ContentGrid.Margin = m;
@@ -675,8 +713,9 @@ namespace FLOMASTER
         /// Зовётся при раскладке и после ребилда чипов.</summary>
         private void UpdateSearchRowLayout()
         {
-            if (_inSizeMove) return; // тяга: без перекидываний через порог — иначе правая колонка
-                                     // (чипы) «флопает» туда-сюда; финальный проход на выходе расставит
+            if (_inSizeMove || _stretchActive) return; // тяга/растягивание: без перекидываний через
+                                     // порог — иначе правая колонка (чипы) «флопает» туда-сюда;
+                                     // финальный проход на выходе расставит
             RunningList.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             bool wrap = SearchEnabled
                 && UiHelper.ShouldWrapRunningChips(SearchBand.ActualWidth, RunningList.DesiredSize.Width,
@@ -1001,11 +1040,15 @@ namespace FLOMASTER
                     return;
                 }
                 var m = src.CompositionTarget.TransformToDevice; // DIP → физические пиксели
+                // Ширина/высота — из ОКРУГЛЁННЫХ правого/нижнего краёв: правый край в полёте
+                // ⇱/⇩ фиксирован и не должен дрожать от поштучного Round (±1px на кадр)
+                int x = (int)Math.Round(r.Left * m.M11);
+                int y = (int)Math.Round(r.Top * m.M22);
+                int cx = (int)Math.Round(r.Right * m.M11) - x;
+                int cy = (int)Math.Round(r.Bottom * m.M22) - y;
                 // SwpNoCopyBits: Windows не копирует старый буфер в новую область —
                 // нет «растянутого старого кадра» и лишней работы при ресайзе
-                SetWindowPos(handle, IntPtr.Zero,
-                    (int)Math.Round(r.Left * m.M11), (int)Math.Round(r.Top * m.M22),
-                    (int)Math.Round(r.Width * m.M11), (int)Math.Round(r.Height * m.M22),
+                SetWindowPos(handle, IntPtr.Zero, x, y, cx, cy,
                     SwpNoZOrder | SwpNoActivate | SwpNoCopyBits);
             }
             finally { _boundsLock = false; }
@@ -1016,6 +1059,38 @@ namespace FLOMASTER
         private const uint SwpNoZOrder = 0x4;
         private const uint SwpNoActivate = 0x10;
         private const uint SwpNoCopyBits = 0x100;
+
+        // регион окна: анимация формы ⇱/⇩ идёт КЛИПОМ (SetWindowRgn), а не ресайзом rect —
+        // rect окна в полёте не меняется, DWM не перекомпозит поверхность (нет «правого края»)
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, bool bRedraw);
+        [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+        private static extern IntPtr CreateRectRgn(int x1, int y1, int x2, int y2);
+
+        // альфа призрака (SetLayeredWindowAttributes работает только на окнах, созданных
+        // WS_EX_LAYERED сразу — см. «Призрак движения»)
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
+
+        // ---- Призрак движения (слоёная панель) ----
+        // Прозрачность ОСНОВНОМУ окну не повесить: WS_EX_LAYERED ПОСЛЕ создания к окну WPF
+        // не приклеивается (проба 07.12: стиль не ставится, SetLayeredWindowAttributes → err 87),
+        // AllowsTransparency даёт UpdateLayeredWindow → SetWindowRgn игнорируется → вернётся
+        // дрожь краёв. Призрак — классическое слоёное окно (WS_EX_LAYERED СРАЗУ при создании):
+        // альфа и регион на нём работают штатно, клик-сквозь через WS_EX_TRANSPARENT.
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern ushort RegisterClassExW(ref WndClassEx cls);
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern IntPtr CreateWindowExW(uint exStyle, string cls, string title, uint style,
+            int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr param);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool DestroyWindow(IntPtr hWnd);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr DefWindowProcW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+        [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+        private static extern IntPtr CreateSolidBrush(uint color);
+        [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr hObject);
 
         [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
@@ -1092,12 +1167,17 @@ namespace FLOMASTER
             Topmost = _vm.TopMostEnabled;
             AnimatedWrapPanel.PauseAnimations = true; // первый arrange — мгновенно, без «доезжания»
             ApplyFormBounds(); // → RestoreCompactBounds → SetBoundsRaw: сохранённый rect
+            var seq = ++_formSwitchSeq;
             Dispatcher.BeginInvoke(new Action(() =>
             {
+                if (seq != _formSwitchSeq) return; // новый переход гейты снимет сам
                 if (_compact && WindowState == WindowState.Normal) ApplyFormBounds();
             }), System.Windows.Threading.DispatcherPriority.Loaded);
-            Dispatcher.BeginInvoke(new Action(() => AnimatedWrapPanel.PauseAnimations = false),
-                System.Windows.Threading.DispatcherPriority.Background);
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (seq != _formSwitchSeq) return;
+                AnimatedWrapPanel.PauseAnimations = false;
+            }), System.Windows.Threading.DispatcherPriority.Background);
             Raise(nameof(CompactMode));
             Raise(nameof(FormSwitchIcon));
             Raise(nameof(FormSwitchTooltip));
@@ -1107,40 +1187,44 @@ namespace FLOMASTER
         private void SetCompact(bool compact)
         {
             if (_compact == compact) return;
+            if (_stretchActive) CompleteStretchNow(); // предыдущий переход достраиваем мгновенно
             if (_compact) TrySaveCompactBounds(); // expand: СНАЧАЛА сохранить текущие компактные bounds
             _compact = compact;
             WindowState = WindowState.Normal; // форма живёт в Normal; maximize — системная, не форма
+            ++_formSwitchSeq;
             Raise(nameof(CompactMode));
             Raise(nameof(FormSwitchIcon));
             Raise(nameof(FormSwitchTooltip));
             _ui?.OnOverlayFormChanged(_compact);
 
-            // Контент готовится ДО смены геометрии (режим фиксирован), геометрия прыгает одним
-            // атомарным кадром — после прыжка мутаций дерева нет. «Пружины» (snap к монитору,
-            // StateChanged) гаснут до конца диспетчерского прохода: их перезаписи bounds
-            // прилипали к краю экрана ВТОРЫМ положением («окошко, прилипшее к экрану»).
+            // «Пружины» (snap к монитору, StateChanged) гаснут на весь переход: их перезаписи
+            // bounds прилипали к краю экрана ВТОРЫМ положением («окошко, прилипшее к экрану»).
             _inFormSwitch = true;
             AnimatedWrapPanel.PauseAnimations = true;
-            // ДЕШЁВАЯ ПРОБА v2: ресайз скрытым окном + системный слайд AnimateWindow (DWM —
-            // контент не меряется на промежуточных ширинах, плитки не трясутся).
-            // Выкл «Launcher animation» — мгновенный прыжок как раньше.
             if (_vm.AnimationEnabled && IsLoaded)
             {
-                _layoutModeOverride = _compact ? "narrow" : "wide";
-                ApplyDashboardLayout(); // контент готов ДО геометрии
-                var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
-                // скрываем НАТИВНО (HWND): WPF Hide()/Visibility гасит render — AnimateWindow
-                // показывал чёрный пустой буфер. Visibility остаётся Visible, контент рисуется.
-                ShowWindow(handle, 0 /* SW_HIDE */);
-                ApplyFormBounds();
-                _layoutModeOverride = null;
-                FinishFormSwitch();
-                InvalidateVisual();
-                UpdateLayout(); // буфер свежий ДО показа — иначе слайд выезжает пустым
-                AnimateWindow(handle, FormAnimMs, AwActivate | AwSlide | AwHorNegative); // выезд влево
+                // проба v3: геометрия едет плавно, контент перекладывается как при обычном
+                // ресайзе (иконки своего размера — без масштаба; детали — StartStretchForm)
+                if (!_compact)
+                {
+                    // секции аккордеона раскрыть ДО движения: их разворот посреди полёта —
+                    // тяжёлый кадр «рывком»; свёртку юзера вернём на схлопывании
+                    _accSnapshot = (_accProjects, _accProfiles, _accRecent, _accRoles);
+                    _accProjects = _accProfiles = _accRecent = _accRoles = true;
+                    ApplyAccordion();
+                }
+                else if (_accSnapshot is { } snap)
+                {
+                    (_accProjects, _accProfiles, _accRecent, _accRoles) = snap;
+                    _accSnapshot = null;
+                    ApplyAccordion(); // в wide не видно — ляжет в narrow на пороге
+                }
+                StartStretchForm(_compact ? CompactTargetRect() : WorkingAreaDip());
             }
             else
             {
+                // мгновенный путь: контент готов ДО смены геометрии (режим фиксирован),
+                // геометрия прыгает одним атомарным кадром — после прыжка мутаций дерева нет
                 _layoutModeOverride = _compact ? "narrow" : "wide";
                 ApplyDashboardLayout(); // структура контента — ДО смены геометрии
                 ApplyFormBounds();
@@ -1157,8 +1241,10 @@ namespace FLOMASTER
             _layoutModeOverride = null;
             // слоты мгновенно до первого arrange новой формы; снятие — ниже Render (Background):
             // иначе плитки «доезжают» 220мс из слотов старой формы (рывок при ⇱/⇩)
+            var seq = _formSwitchSeq;
             Dispatcher.BeginInvoke(new Action(() =>
             {
+                if (seq != _formSwitchSeq) return; // уже идёт следующий переход — гейты снимет он
                 AnimatedWrapPanel.PauseAnimations = false;
                 _inFormSwitch = false;
                 if (_compact) ScheduleCompactSave(); // сейв — после снятия гейта (иначе не пройдёт)
@@ -1167,6 +1253,315 @@ namespace FLOMASTER
             Topmost = _compact ? _vm.TopMostEnabled : _vm.OverlayTopmost;
             ComputeUpdatePanelLayout();
             ApplyDashboardLayout();
+        }
+
+        // ---- Проба v3: плавное растягивание ⇱/⇩ ----
+
+        /// <summary>Старт полёта формы. Окно СРАЗУ ставится на финальный rect, а видимая
+        /// область анимируется РЕГИОНОМ (SetWindowRgn): rect окна в полёте не меняется,
+        /// поверхность не перекомпозитится — «правый край» не трясётся (артефакт был
+        /// в отставании старой поверхности от бегущей рамки). UI скрыт, фон полупрозрачный.</summary>
+        private void StartStretchForm(Rect dst)
+        {
+            var src = new Rect(Left, Top, Width, Height);
+            if (BadRect(src) || BadRect(dst))
+            {
+                // нечего анимировать — мгновенный прыжок
+                SetBoundsRaw(dst);
+                FinishFormSwitch();
+                return;
+            }
+            _stretchSrc = src;
+            _stretchDst = dst;
+            _stretchStep = 0;
+            SetContentHidden(true); // UI скрыт + фон полупрозрачный (Opacity окна)
+            _layoutModeOverride = _compact ? "narrow" : "wide"; // готово к моменту появления
+            SetBoundsRaw(dst); // rect — сразу финальный; дальше едет только регион
+            var ps = System.Windows.PresentationSource.FromVisual(this);
+            _stretchK = ps?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
+            _stretchHandle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            StartGhost(src, _stretchDst); // t=0: призрак = исходный rect — визуально ничего не изменилось
+            _stretchLastTicks = Stopwatch.GetTimestamp();
+            _stretchActive = true;
+            CompositionTarget.Rendering += OnStretchFrame;
+
+            static bool BadRect(Rect r) => r.Width < 2 || r.Height < 2
+                || double.IsNaN(r.X) || double.IsNaN(r.Y)
+                || double.IsNaN(r.Width) || double.IsNaN(r.Height)
+                || double.IsInfinity(r.Width) || double.IsInfinity(r.Height);
+        }
+
+        /// <summary>Видимая область = rect из полёта. Несёт призрак (полупрозрачная панель);
+        /// без призрака — фолбэк на само окно (просто без прозрачности).</summary>
+        private void MoveGhostRegion(Rect visible, Rect origin)
+        {
+            var h = _ghostHwnd != IntPtr.Zero ? _ghostHwnd : _stretchHandle;
+            ApplyRegionTo(h, visible, origin, _stretchK);
+        }
+
+        /// <summary>Регион окна hwnd = visible (координаты окна, физ. пиксели; origin — rect
+        /// окна, относительно которого считаем). Система принимает владение регионом —
+        /// на каждый тик свежий CreateRectRgn.</summary>
+        private static void ApplyRegionTo(IntPtr hwnd, Rect visible, Rect origin, double k)
+        {
+            if (hwnd == IntPtr.Zero) return;
+            int x1 = (int)Math.Round((visible.X - origin.X) * k);
+            int y1 = (int)Math.Round((visible.Y - origin.Y) * k);
+            int x2 = (int)Math.Round((visible.Right - origin.X) * k);
+            int y2 = (int)Math.Round((visible.Bottom - origin.Y) * k);
+            SetWindowRgn(hwnd, CreateRectRgn(x1, y1, x2, y2), true);
+        }
+
+        private void ClearStretchRegion()
+        {
+            if (_stretchHandle == IntPtr.Zero) return;
+            SetWindowRgn(_stretchHandle, IntPtr.Zero, true); // полный rect (он уже финальный)
+            _stretchHandle = IntPtr.Zero;
+        }
+
+        private void OnStretchFrame(object? sender, EventArgs e)
+        {
+            if (!_stretchActive) return;
+            long now = Stopwatch.GetTimestamp();
+            double wallMs = (now - _stretchLastTicks) * 1000.0 / Stopwatch.Frequency;
+            if (wallMs < 15) return; // шаг не чаще ~60/с — движение равномерное ПО КАДРАМ
+            _stretchLastTicks = now;
+            _stretchStep++;
+            double t = Math.Min(1.0, _stretchStep / (double)StretchSteps);
+            MoveGhostRegion(UiHelper.LerpRect(_stretchSrc, _stretchDst, UiHelper.EaseGlide(t)), _stretchDst);
+            if (t >= 1.0) CompleteStretchNow();
+        }
+
+        /// <summary>Остановка: регион снят (окно уже на финальном rect), финальный layout-проход —
+        /// и плитки ПОЯВЛЯЮТСЯ одним кадром («в момент остановки», спека юзера).</summary>
+        private void CompleteStretchNow()
+        {
+            if (!_stretchActive) return;
+            DetachStretch();
+            StopGhost();
+            ClearStretchRegion();
+            FinishFormSwitch();
+            SetContentHidden(false);
+        }
+
+        /// <summary>Отмена полёта без записи bounds (maximize на лету / закрытие окна).</summary>
+        private void CancelStretch()
+        {
+            if (!_stretchActive) return;
+            DetachStretch();
+            StopGhost();
+            ClearStretchRegion();
+            FinishFormSwitch();
+            SetContentHidden(false);
+        }
+
+        private void DetachStretch()
+        {
+            _stretchActive = false;
+            CompositionTarget.Rendering -= OnStretchFrame;
+        }
+
+        /// <summary>Весь UI скрыт на время движения (полёт ⇱/⇩, ручной ресайз) и появляется
+        /// в момент остановки. Opacity детям — биндинги видимости не трогаем.</summary>
+        private bool _contentHidden;
+        private void SetContentHidden(bool hidden)
+        {
+            if (_contentHidden == hidden) return;
+            _contentHidden = hidden;
+            foreach (UIElement el in RootGrid.Children) el.Opacity = hidden ? 0 : 1;
+        }
+
+        // ---- Призрак движения: слоёная полупрозрачная панель (фон «стеклянный») ----
+        private delegate IntPtr GhostProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential,
+            CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private struct WndClassEx
+        {
+            public uint cbSize;
+            public uint style;
+            public GhostProcDelegate lpfnWndProc;
+            public int cbClsExtra;
+            public int cbWndExtra;
+            public IntPtr hInstance;
+            public IntPtr hIcon;
+            public IntPtr hCursor;
+            public IntPtr hbrBackground;
+            public string? lpszMenuName;
+            public string lpszClassName;
+            public IntPtr hIconSm;
+        }
+
+        private const uint WsPopup = 0x80000000;
+        private const uint WsExGhost = 0x80000 /*LAYERED*/ | 0x80 /*TOOLWINDOW*/ | 0x8 /*TOPMOST*/ | 0x20 /*TRANSPARENT*/;
+        private const uint SwpShowWindow = 0x40;
+        private const uint SwpHideWindow = 0x80;
+        private IntPtr _ghostHwnd;
+        private IntPtr _ghostBrush;
+        private GhostProcDelegate? _ghostProc; // поле — делегат против GC
+
+        private static IntPtr GhostProc(IntPtr h, uint m, IntPtr w, IntPtr l) => DefWindowProcW(h, m, w, l);
+
+        /// <summary>Призрак готов: класс + окно. Класс со своей кистью (цвет BgBrush темы) —
+        /// «STATIC» не годится, его фон общий на процесс.</summary>
+        private void EnsureGhost()
+        {
+            if (_ghostHwnd != IntPtr.Zero) return;
+            _ghostProc = GhostProc;
+            var c = (TryFindResource("BgBrush") as System.Windows.Media.SolidColorBrush)?.Color
+                ?? System.Windows.Media.Colors.Black;
+            _ghostBrush = CreateSolidBrush((uint)(c.R | (c.G << 8) | (c.B << 16)));
+            var cls = new WndClassEx
+            {
+                cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<WndClassEx>(),
+                lpfnWndProc = _ghostProc,
+                hbrBackground = _ghostBrush,
+                lpszClassName = "FLOMASTER_GhostPanel"
+            };
+            if (RegisterClassExW(ref cls) == 0 && _ghostHwnd == IntPtr.Zero)
+            {
+                // класс уже зарегистрирован прошлым вызовом — окно создадим ниже
+            }
+            _ghostHwnd = CreateWindowExW(WsExGhost, "FLOMASTER_GhostPanel", "", WsPopup,
+                0, 0, 10, 10, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        }
+
+        /// <summary>Призрак показан на rect origin (как и основное окно в движении), видимая
+        /// область — регионом; основное окно на время движения гасится пустым регионом.</summary>
+        private void StartGhost(Rect visible, Rect origin)
+        {
+            EnsureGhost();
+            if (_ghostHwnd == IntPtr.Zero) return;
+            SetLayeredWindowAttributes(_ghostHwnd, 0, 153 /* 0.6 */, 0x2 /*LWA_ALPHA*/);
+            SetWindowPos(_ghostHwnd, new IntPtr(-1) /*HWND_TOPMOST*/,
+                (int)Math.Round(origin.X * _stretchK), (int)Math.Round(origin.Y * _stretchK),
+                (int)Math.Round(origin.Width * _stretchK), (int)Math.Round(origin.Height * _stretchK),
+                SwpNoActivate | SwpShowWindow);
+            ApplyRegionTo(_ghostHwnd, visible, origin, _stretchK);
+            if (_stretchHandle != IntPtr.Zero)
+                SetWindowRgn(_stretchHandle, CreateRectRgn(0, 0, 0, 0), true); // основное невидимо
+        }
+
+        private void StopGhost()
+        {
+            if (_ghostHwnd != IntPtr.Zero)
+                SetWindowPos(_ghostHwnd, IntPtr.Zero, 0, 0, 0, 0,
+                    SwpNoZOrder | SwpNoActivate | SwpHideWindow);
+            if (_stretchHandle != IntPtr.Zero) SetWindowRgn(_stretchHandle, IntPtr.Zero, true);
+        }
+
+        // ---- Ресайз за край мышью: регион вместо rect (юзер: «правый край дрожит налево») ----
+        // Системный ресайз тянет rect каждый кадр — DWM показывает старую поверхность, она
+        // отстаёт от левого края → правый визуально «дрожит налево». Край ловим сами: rect
+        // во время тяги СТОИТ на work area, видимая область едет регионом — как полёт ⇱/⇩.
+        private bool _edgeDrag;
+        private int _edgeDragEdges;        // 1=L 2=R 4=T 8=B
+        private Point _edgeDragStart;      // курсор в момент старта (экран, DIP)
+        private Rect _edgeDragStartRect;
+        private Rect _edgeDragRect;        // текущий rect тяги (финал — в него ставим окно)
+        private Rect _edgeDragOrigin;      // опорный rect региона (work area)
+        private const double EdgeGrip = 6; // зона края (как прежний ResizeBorderThickness)
+        private const double MinWindowHeight = 200;
+
+        private int HitTestEdge(Point p)
+        {
+            int e = 0;
+            if (p.X <= EdgeGrip) e |= 1;
+            else if (p.X >= Width - EdgeGrip) e |= 2;
+            if (p.Y <= EdgeGrip) e |= 4;
+            else if (p.Y >= Height - EdgeGrip) e |= 8;
+            return e;
+        }
+
+        private void Window_PreviewMouseMove(object sender, MouseEventArgs e)
+        {
+            if (_edgeDrag) { UpdateEdgeDrag(); return; }
+            if (_stretchActive) return;
+            int edges = HitTestEdge(e.GetPosition(this));
+            // ВАЖНО: Mouse.SetCursor(null) = НЕВИДИМЫЙ курсор (не «штатный») — юзер-баг
+            // «курсор не отображается». Переопределяем через свойство Cursor: null — без
+            // переопределения, штатные курсоры элементов (Hand и пр.) живут.
+            if (edges == 0)
+            {
+                if (!ReferenceEquals(Cursor, null)) Cursor = null;
+                return;
+            }
+            Cursor = edges switch
+            {
+                5 or 10 => Cursors.SizeNWSE,
+                6 or 9 => Cursors.SizeNESW,
+                1 or 2 => Cursors.SizeWE,
+                _ => Cursors.SizeNS
+            };
+        }
+
+        private void Window_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.Left || _edgeDrag || _stretchActive) return;
+            if (WindowState != WindowState.Normal) return; // из Maximized — не мудрим
+            int edges = HitTestEdge(e.GetPosition(this));
+            if (edges == 0) return;
+            BeginEdgeDrag(edges);
+            e.Handled = true;
+        }
+
+        private void Window_PreviewMouseUp(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.Left || !_edgeDrag) return;
+            EndEdgeDrag();
+            e.Handled = true;
+        }
+
+        private void BeginEdgeDrag(int edges)
+        {
+            _edgeDrag = true;
+            _edgeDragEdges = edges;
+            var ps = System.Windows.PresentationSource.FromVisual(this);
+            _stretchK = ps?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
+            _stretchHandle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            var c = System.Windows.Forms.Cursor.Position;
+            _edgeDragStart = new Point(c.X / _stretchK, c.Y / _stretchK);
+            _edgeDragStartRect = new Rect(Left, Top, Width, Height);
+            _edgeDragRect = _edgeDragStartRect;
+            _edgeDragOrigin = WorkingAreaDip();
+            _inSizeMove = true; // все старые гейты тяги: пружины/сейвы/слоты
+            AnimatedWrapPanel.PauseAnimations = true;
+            SetContentHidden(true); // плитки исчезают + фон полупрозрачный
+            SetBoundsRaw(_edgeDragOrigin); // rect — на весь work area; видимость — регионом
+            StartGhost(_edgeDragStartRect, _edgeDragOrigin);
+            CaptureMouse();
+        }
+
+        private void UpdateEdgeDrag()
+        {
+            var c = System.Windows.Forms.Cursor.Position;
+            double dx = c.X / _stretchK - _edgeDragStart.X;
+            double dy = c.Y / _stretchK - _edgeDragStart.Y;
+            var r = _edgeDragStartRect;
+            int e = _edgeDragEdges;
+            if ((e & 1) != 0) { double w = Math.Max(400, r.Width - dx); r.X = r.Right - w; r.Width = w; }
+            if ((e & 2) != 0) r.Width = Math.Max(400, r.Width + dx);
+            if ((e & 4) != 0) { double h = Math.Max(MinWindowHeight, r.Height - dy); r.Y = r.Bottom - h; r.Height = h; }
+            if ((e & 8) != 0) r.Height = Math.Max(MinWindowHeight, r.Height + dy);
+            r.Intersect(_edgeDragOrigin); // регион не выходит за окно (rect = work area)
+            _edgeDragRect = r;
+            MoveGhostRegion(r, _edgeDragOrigin);
+        }
+
+        private void EndEdgeDrag()
+        {
+            if (!_edgeDrag) return;
+            _edgeDrag = false;
+            Mouse.Capture(null);
+            SetBoundsRaw(_edgeDragRect);
+            StopGhost();
+            ClearStretchRegion();
+            _inSizeMove = false;
+            AnimatedWrapPanel.PauseAnimations = false;
+            ComputeUpdatePanelLayout();
+            ApplyDashboardLayout();
+            SetContentHidden(false); // плитки появляются в момент отпускания
+            ScheduleCompactSave();
         }
 
         // ---- Тяга окна мышью (WM_ENTERSIZEMOVE/EXITSIZEMOVE): не воевать с пользователем ----
@@ -1189,6 +1584,7 @@ namespace FLOMASTER
                 // финальный проход сразу: пороги/капы/чипы — точно на месте после тяги
                 ComputeUpdatePanelLayout();
                 ApplyDashboardLayout();
+                SetContentHidden(false); // плитки появляются в момент отпускания
                 SnapToMonitorIfChanged(); // реальный переезд на монитор — один раз, после тяги
                 ScheduleCompactSave();
             }

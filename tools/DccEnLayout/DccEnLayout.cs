@@ -18,8 +18,9 @@
 //     раскладку и затирает сообщение, отправленное в момент события.
 //
 // Сборка: build.ps1 (штатный csc .NET Framework — ноль зависимостей).
-// Аргументы командной строки (опционально): имена процессов без .exe,
-// переопределяющие список по умолчанию (задел под настройку из FLOMASTER).
+// Аргументы командной строки (опционально): --all — весь софт (не только DCC-список),
+// --numlock / --nolayout — режимы; имена процессов без .exe переопределяют список
+// по умолчанию (задел под настройку из FLOMASTER).
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -37,6 +38,7 @@ namespace DccEnLayout
         const int  EnStreakStop = 3;   // сколько подряд EN-проверок считаем «стабильно EN»
 
         static string[] _watched = { "houdini", "houdinifx", "hindie", "houdinicore", "mplay", "maya" };
+        static bool _allApps = false;        // --all: весь софт, не только DCC-список
         static bool _layoutEnabled = true;   // авто-раскладка (ядро сторожа)
         static bool _numLockEnabled = false; // NumLock ON при фокусе DCC (--numlock)
         static IntPtr _hklEn = IntPtr.Zero;
@@ -109,6 +111,7 @@ namespace DccEnLayout
                     var t = (a ?? "").Trim().ToLowerInvariant();
                     if (t == "--numlock") { _numLockEnabled = true; continue; }
                     if (t == "--nolayout") { _layoutEnabled = false; continue; }
+                    if (t == "--all") { _allApps = true; continue; }
                     names.Add(t.Replace(".exe", ""));
                 }
                 if (names.Count > 0) _watched = names.ToArray();
@@ -165,6 +168,7 @@ namespace DccEnLayout
             if (pid == 0) return false;
             try { using (var p = Process.GetProcessById((int)pid)) name = p.ProcessName.ToLowerInvariant(); }
             catch { return false; }
+            if (_allApps) return true; // весь софт (юзер: «развернуть на весь софт»)
             return Array.IndexOf(_watched, name) >= 0;
         }
 
@@ -221,7 +225,7 @@ namespace DccEnLayout
                 string name = "?";
                 try { using (var p = Process.GetProcessById((int)pid)) name = p.ProcessName.ToLowerInvariant(); }
                 catch { }
-                if (Array.IndexOf(_watched, name) < 0) { _timer.Stop(); Log("tick: fg=" + name + " not watched, stop", true); return; }
+                if (!_allApps && Array.IndexOf(_watched, name) < 0) { _timer.Stop(); Log("tick: fg=" + name + " not watched, stop", true); return; }
 
                 var cur = GetKeyboardLayout(tid);
                 if ((((long)cur) & 0x3FF) == 0x09) // английская

@@ -126,7 +126,7 @@ namespace FLOMASTER.ViewModels
             {
                 if (e.PropertyName is nameof(SelectedTheme) or nameof(AnimationEnabled) or nameof(TopMostEnabled)
                     or nameof(CheckUpdatesEnabled) or nameof(HotkeyEnabled) or nameof(Hotkey) or nameof(EnLayoutEnabled)
-                    or nameof(NukeOcioInject) or nameof(NumLockEnabled))
+                    or nameof(NukeOcioInject) or nameof(NumLockEnabled) or nameof(EnLayoutAllApps))
                     ScheduleSyncPush();
             };
             _syncPushTimer.Tick += (_, _) => { _syncPushTimer.Stop(); if (_syncDirty) PushSyncNow(); };
@@ -970,6 +970,21 @@ namespace FLOMASTER.ViewModels
                 OnPropertyChanged();
                 StatusText = value ? "EN layout guard on (Houdini, Maya)" : "EN layout guard off";
                 Logger.Log("EnLayout", $"EN layout guard {(value ? "enabled" : "disabled")}", "info");
+            }
+        }
+
+        /// <summary>Сторож раскладки/NumLock на весь софт, не только DCC-список (--all сторожа).
+        /// false — прежний режим (только Houdini/Maya/mplay).</summary>
+        public bool EnLayoutAllApps
+        {
+            get => _config.EnLayoutAllApps;
+            set
+            {
+                _config.EnLayoutAllApps = value;
+                _store.Save(_config);
+                OnPropertyChanged();
+                StatusText = value ? "Keyboard guard: all applications" : "Keyboard guard: DCC only";
+                Logger.Log("EnLayout", $"EN layout scope {(value ? "all apps" : "DCC only")}", "info");
             }
         }
 
@@ -2108,6 +2123,7 @@ namespace FLOMASTER.ViewModels
             EnLayoutEnabled = EnLayoutEnabled,
             NukeOcioInject = NukeOcioInject,
             NumLockEnabled = NumLockEnabled,
+            EnLayoutAllApps = EnLayoutAllApps,
             Profiles = _config.Profiles.Select(p => new Profile
             {
                 Name = p.Name, PresetName = p.PresetName, OcioName = p.OcioName, Args = p.Args
@@ -2165,6 +2181,7 @@ namespace FLOMASTER.ViewModels
             if (export.EnLayoutEnabled.HasValue) EnLayoutEnabled = export.EnLayoutEnabled.Value;
             if (export.NukeOcioInject.HasValue) NukeOcioInject = export.NukeOcioInject.Value;
             if (export.NumLockEnabled.HasValue) NumLockEnabled = export.NumLockEnabled.Value;
+            if (export.EnLayoutAllApps.HasValue) EnLayoutAllApps = export.EnLayoutAllApps.Value;
             _store.Save(_config);
             return (added, overwritten, rootsAdded);
         }

@@ -18,6 +18,9 @@
         PreviewKeyDown="Window_PreviewKeyDown">
 
     <WindowChrome.WindowChrome>
+        <!-- Системный ресайз ВЫКЛЮЧЕН: он тянет rect каждый кадр — DWM показывает старую
+             поверхность, правый край «дрожит налево». Край ловит сам OverlayWindow
+             (HitTestEdge, 6px) и анимирует видимость регионом — см. «Ресайз за край» -->
         <WindowChrome CaptionHeight="96" GlassFrameThickness="0" CornerRadius="0"
                       ResizeBorderThickness="0" UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
@@ -152,8 +155,12 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+
+        <!-- Системные кнопки (min/max/close) сжимаются в narrow; кнопка формы ⇱/⇩ остаётся
+             постоянного размера (CaptionRow) — её экранная точка не должна ездить между режимами -->
+        <Style x:Key="CaptionButtonNarrowStyle" TargetType="Button" BasedOn="{StaticResource CaptionButtonStyle}">
             <Style.Triggers>
-                <!-- компакт/узкий: кнопки компактнее — иначе ряд ложится на «R» заголовка -->
                 <DataTrigger Binding="{Binding AccordionMode}" Value="True">
                     <Setter Property="Width" Value="34"/>
                     <Setter Property="Height" Value="30"/>
@@ -385,17 +392,6 @@
                            Foreground="{DynamicResource DimBrush}" FontSize="9" Margin="0,3,0,0"
                            Opacity="0.75"/><!-- версия переехала в статус-бар -->
             </StackPanel>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top"
-                        WindowChrome.IsHitTestVisibleInChrome="True">
-                <Button Style="{StaticResource CaptionButtonStyle}" Content="{Binding FormSwitchIcon}"
-                        ToolTip="{Binding FormSwitchTooltip}" Click="SwitchLauncher_Click"/>
-                <Button Style="{StaticResource CaptionButtonStyle}" Content="&#xE921;"
-                        ToolTip="Minimize" Click="CaptionMinimize_Click"/>
-                <Button Style="{StaticResource CaptionButtonStyle}" Content="&#xE923;"
-                        ToolTip="Maximize/Restore" Click="CaptionMaximize_Click"/>
-                <Button Style="{StaticResource CaptionButtonStyle}" Content="&#xE8BB;"
-                        ToolTip="Close" Click="CaptionClose_Click"/>
-            </StackPanel>
             <!-- Апдейт: баннер виден с момента обнаружения — прогресс скачивания и заметки релиза не живут в STATUS -->
             <Border Grid.Row="1" Background="{DynamicResource AccentBrush}" CornerRadius="8" Padding="14,9" Margin="0,14,0,0"
                     Visibility="{Binding UpdateActive, Converter={StaticResource BoolToVis}}">
@@ -433,6 +429,22 @@
                 </Grid>
             </Border>
         </Grid>
+
+        <!-- Кнопки окна: абсолютный правый верх RootGrid — позиция ⇱/⇩ НЕ зависит от режима
+             и марджинов шапки и не едет при растягивании ⇱/⇩ (юзер тикает в одну точку).
+             Порядок: min/max/close + форма ПРАВЕЕ всех (её точка инвариантна, размер постоянный). -->
+        <StackPanel x:Name="CaptionRow" Grid.Row="0" Orientation="Horizontal"
+                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,16,12,0"
+                    Panel.ZIndex="2" WindowChrome.IsHitTestVisibleInChrome="True">
+            <Button Style="{StaticResource CaptionButtonNarrowStyle}" Content="&#xE921;"
+                    ToolTip="Minimize" Click="CaptionMinimize_Click"/>
+            <Button Style="{StaticResource CaptionButtonNarrowStyle}" Content="&#xE923;"
+                    ToolTip="Maximize/Restore" Click="CaptionMaximize_Click"/>
+            <Button Style="{StaticResource CaptionButtonNarrowStyle}" Content="&#xE8BB;"
+                    ToolTip="Close" Click="CaptionClose_Click"/>
+            <Button Style="{StaticResource CaptionButtonStyle}" Content="{Binding FormSwitchIcon}"
+                    ToolTip="{Binding FormSwitchTooltip}" Click="SwitchLauncher_Click"/>
+        </StackPanel>
 
         <!-- Поиск слева + запущенные DCC справа СОСЕДНЕЙ колонкой (не оверлей): сетка * + Auto,
              зазор 8; при нехватке места чипы переносятся на строку ниже (UpdateSearchRowLayout).
