@@ -44,6 +44,21 @@ namespace FLOMASTER.Services
 
         private readonly string _dir;
         private string ConfigPath => Path.Combine(_dir, "launcher_config.json");
+        private string BackupPath => ConfigPath + ".bak";
+
+        private static readonly JsonSerializerOptions WriteOptions = new()
+        {
+            WriteIndented = true,
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+        };
+
+        private static readonly JsonSerializerOptions ReadOptions = new()
+        {
+            PropertyNameCaseInsensitive = true
+        };
+
+        private static Config? Deserialize(string json) => JsonSerializer.Deserialize<Config>(json, ReadOptions);
+        private static string Serialize(Config config) => JsonSerializer.Serialize(config, WriteOptions);
 
         public ConfigManager() : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FLOMASTER")) { }
 
@@ -64,16 +79,13 @@ namespace FLOMASTER.Services
 
             try
             {
-                var json = File.ReadAllText(ConfigPath);
-                var config = JsonSerializer.Deserialize<Config>(json, new JsonSerializerOptions
-                {
-                    PropertyNameCaseInsensitive = true
-                });
+                var config = Deserialize(File.ReadAllText(ConfigPath));
 
                 if (config == null)
                 {
-                    Logger.Log("Config", "Config deserialized to null, using defaults", "warn");
-                    return GetDefault();
+                    Logger.Log("Config", "Config deserialized to null, recovering", "warn");
+                    BackupCorruptedConfig();
+                    return Recover();
                 }
 
                 // свежая установка / миграция: поля projectRootOcio может не быть,
@@ -87,17 +99,17 @@ namespace FLOMASTER.Services
             {
                 Logger.Log("Config", $"JSON parse error: {ex.Message}", "error");
                 BackupCorruptedConfig();
-                return GetDefault();
+                return Recover();
             }
             catch (IOException ex)
             {
                 Logger.Log("Config", $"IO error reading config: {ex.Message}", "error");
-                return GetDefault();
+                return Recover();
             }
             catch (UnauthorizedAccessException ex)
             {
                 Logger.Log("Config", $"Access denied: {ex.Message}", "error");
-                return GetDefault();
+                return Recover();
             }
         }
 
@@ -105,16 +117,10 @@ namespace FLOMASTER.Services
         {
             try
             {
-                var json = JsonSerializer.Serialize(config, new JsonSerializerOptions
-                {
-                    WriteIndented = true,
-                    PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-                });
-
                 if (!Directory.Exists(_dir))
                     Directory.CreateDirectory(_dir);
 
-                File.WriteAllText(ConfigPath, json);
+                WriteAtomic(Serialize(config), backup: true);
             }
             catch (IOException ex)
             {
@@ -123,6 +129,68 @@ namespace FLOMASTER.Services
             catch (UnauthorizedAccessException ex)
             {
                 Logger.Log("Config", $"Access denied saving config: {ex.Message}", "error");
+            }
+        }
+
+        /// <summary>Атомарная запись: tmp + File.Replace/File.Move — живой файл не бывает
+        /// полузаписанным (прецедент «конфиг терялся» при падении посреди записи).
+        /// backup: true — предыдущая хорошая копия уезжает в launcher_config.json.bak.</summary>
+        private void WriteAtomic(string json, bool backup)
+        {
+            var tmp = ConfigPath + ".tmp";
+            File.WriteAllText(tmp, json);
+            if (backup && File.Exists(ConfigPath))
+            {
+                if (File.Exists(BackupPath)) File.Delete(BackupPath); // Replace перезаписывает бэкап не на всех ОС
+                File.Replace(tmp, ConfigPath, BackupPath, ignoreMetadataErrors: true);
+            }
+            else
+            {
+                File.Move(tmp, ConfigPath, overwrite: true);
+            }
+        }
+
+        /// <summary>Конфиг не читается: откат на последнюю хорошую копию (.bak), иначе дефолт.
+        /// Пишет восстановленное БЕЗ ротации бэкапа — иначе .bak отравляется битым содержимым
+        /// и следующее восстановление принесёт мусор.</summary>
+        private Config Recover()
+        {
+            if (File.Exists(BackupPath))
+            {
+                try
+                {
+                    var recovered = Deserialize(File.ReadAllText(BackupPath));
+                    if (recovered != null)
+                    {
+                        recovered.ProjectRootOcio ??= new();
+                        Logger.Log("Config", $"Config recovered from backup: {BackupPath}", "warn");
+                        Heal(recovered);
+                        return recovered;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Logger.Log("Config", $"Backup unusable: {ex.Message}", "error");
+                }
+            }
+            Logger.Log("Config", "No usable backup, falling back to defaults", "warn");
+            var config = GetDefault();
+            Heal(config);
+            return config;
+        }
+
+        /// <summary>Перезапись битого файла вылеченным конфигом, без ротации .bak.</summary>
+        private void Heal(Config config)
+        {
+            try
+            {
+                if (!Directory.Exists(_dir))
+                    Directory.CreateDirectory(_dir);
+                WriteAtomic(Serialize(config), backup: false);
+            }
+            catch (Exception ex)
+            {
+                Logger.Log("Config", $"Heal write failed: {ex.Message}", "warn");
             }
         }
 

@@ -287,7 +287,7 @@ namespace FLOMASTER.Services
                     }
                 }
 
-                var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FLOMASTER", "variants");
+                var dir = VariantsDir;
                 Directory.CreateDirectory(dir);
                 var slug = new string(presetName.Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray()).Trim('-');
                 var hashInput = string.Join(";", applied.Select(kv => $"{kv.Key}={kv.Value}")) + "|" + File.GetLastWriteTimeUtc(basePath).Ticks;
@@ -301,6 +301,35 @@ namespace FLOMASTER.Services
             {
                 Logger.Log("OCIO", $"Variant build failed: {ex.Message}", "warn");
                 return null;
+            }
+        }
+
+        private static string VariantsDir => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FLOMASTER", "variants");
+
+        /// <summary>Чистка вариантов: файл-вариант — эфемерный артефакт запуска (живёт, пока
+        /// жив процесс DCC). Старше maxAge — мусор: hash включает mtime базового конфига,
+        /// после каждого апдейта конфига старые варианты никому не нужны. dir — для тестов.</summary>
+        public static void PruneVariants(TimeSpan maxAge, string? dir = null)
+        {
+            try
+            {
+                dir ??= VariantsDir;
+                if (!Directory.Exists(dir)) return;
+                var deadline = DateTime.Now - maxAge;
+                var removed = 0;
+                foreach (var file in Directory.GetFiles(dir, "*.ocio"))
+                {
+                    if (File.GetLastWriteTime(file) >= deadline) continue;
+                    try { File.Delete(file); removed++; }
+                    catch (Exception ex) { Logger.Log("OCIO", $"Variant prune: {Path.GetFileName(file)}: {ex.Message}", "warn"); }
+                }
+                if (removed > 0)
+                    Logger.Log("OCIO", $"Variants pruned: {removed} older than {maxAge.TotalDays:F0}d", "info");
+            }
+            catch (Exception ex)
+            {
+                Logger.Log("OCIO", $"Variant prune failed: {ex.Message}", "warn");
             }
         }
     }

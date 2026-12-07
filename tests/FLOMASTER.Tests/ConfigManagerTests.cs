@@ -247,5 +247,59 @@ namespace FLOMASTER.Tests
             Assert.False(loaded.OcioConfigs[0].IsCanon); // не канон и не стал им
             Assert.Equal(shipped, loaded.OcioConfigs[0].Path); // протухший путь починен
         }
+
+        // ---- Атомарность записи + роллинг-бэкап (прецедент «конфиг терялся») ----
+
+        [Fact]
+        public void Save_RotatesBackup_PreviousGoodCopyKept()
+        {
+            var store = new ConfigManager(_dir);
+            store.Save(new Config { Theme = "houdini" });
+            store.Save(new Config { Theme = "maya" });
+
+            Assert.True(File.Exists(ConfigPath + ".bak"));
+            Assert.Contains("\"houdini\"", File.ReadAllText(ConfigPath + ".bak")); // .bak = предыдущая копия
+            Assert.Contains("\"maya\"", File.ReadAllText(ConfigPath));
+        }
+
+        [Fact]
+        public void Save_LeavesNoTmpBehind()
+        {
+            new ConfigManager(_dir).Save(new Config { Theme = "maya" });
+            Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
+        }
+
+        [Fact]
+        public void Save_FirstTime_CreatesNoBackup()
+        {
+            new ConfigManager(_dir).Save(new Config { Theme = "maya" });
+            Assert.False(File.Exists(ConfigPath + ".bak")); // предыдущей копии нет — бэкапить нечего
+        }
+
+        [Fact]
+        public void Load_Corrupted_RecoversFromBackup_WithoutPoisoningIt()
+        {
+            var store = new ConfigManager(_dir);
+            store.Save(new Config { Theme = "houdini" }); // первый сейв: .bak нет
+            store.Save(new Config { Theme = "maya" });    // .bak = houdini
+            File.WriteAllText(ConfigPath, "{ truncated garbage");
+
+            var recovered = store.Load();
+
+            Assert.Equal("houdini", recovered.Theme); // откат на последнюю хорошую копию
+            Assert.Contains("\"houdini\"", File.ReadAllText(ConfigPath + ".bak")); // .bak не отравлен битым файлом
+            Assert.DoesNotContain("garbage", File.ReadAllText(ConfigPath)); // живой файл вылечен
+        }
+
+        [Fact]
+        public void Load_Corrupted_NoBackup_UsesDefaultsAndHealsFile()
+        {
+            File.WriteAllText(ConfigPath, "{ not valid json at all");
+
+            var config = new ConfigManager(_dir).Load();
+
+            Assert.Equal("blender", config.Theme);
+            Assert.DoesNotContain("not valid json", File.ReadAllText(ConfigPath)); // вылечен дефолтом
+        }
     }
 }
