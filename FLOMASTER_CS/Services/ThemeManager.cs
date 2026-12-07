@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Windows.Media;
 using FLOMASTER.Models;
 
@@ -86,6 +88,49 @@ namespace FLOMASTER.Services
             "blender", "maya", "houdini", "nuke", "davinci",
             "unreal", "substance"
         };
+
+        /// <summary>Ключ кастомного слота темы («свой брендинг поверх курируемых»).</summary>
+        public const string CustomThemeKey = "custom";
+
+        /// <summary>
+        /// Кастомный слот темы: custom_theme.json (%APPDATA%\FLOMASTER\) — поля ThemeColors
+        /// частично, недостающие берутся из basedOn (дефолт blender). Слот появляется в списке
+        /// тем только при валидном файле; битый/отсутствующий — тихо мимо (семёрка как была).
+        /// Идемпотентно: повторный вызов перечитывает файл (путь инжектится в тестах).
+        /// </summary>
+        public static void LoadCustomTheme(string? path = null)
+        {
+            Themes.Remove(CustomThemeKey);
+            ThemeOrder.Remove(CustomThemeKey);
+            try
+            {
+                path ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    "FLOMASTER", "custom_theme.json");
+                if (!File.Exists(path)) return;
+                var custom = System.Text.Json.JsonSerializer.Deserialize<ThemeColors>(
+                    File.ReadAllText(path),
+                    new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                if (custom == null) return;
+
+                var baseKey = string.IsNullOrWhiteSpace(custom.BasedOn) ? "blender" : custom.BasedOn.Trim().ToLowerInvariant();
+                var b = Themes.TryGetValue(baseKey, out var bb) ? bb : Themes["blender"];
+                custom.Name = string.IsNullOrWhiteSpace(custom.Name) ? "Custom" : custom.Name;
+                custom.Bg = OrBase(custom.Bg, b.Bg);
+                custom.Panel = OrBase(custom.Panel, b.Panel);
+                custom.Accent = OrBase(custom.Accent, b.Accent);
+                custom.Text = OrBase(custom.Text, b.Text);
+                custom.Dim = OrBase(custom.Dim, b.Dim);
+                custom.Border = OrBase(custom.Border, b.Border);
+                custom.AccentText = OrBase(custom.AccentText, b.AccentText);
+
+                Themes[CustomThemeKey] = custom;
+                ThemeOrder.Add(CustomThemeKey);
+            }
+            catch { /* битый файл темы — слот не появляется, работаем дефолтной семёркой */ }
+
+            static string OrBase(string value, string fallback) =>
+                string.IsNullOrWhiteSpace(value) ? fallback : value;
+        }
 
         public static ThemeColors GetTheme(string key)
         {

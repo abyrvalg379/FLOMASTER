@@ -64,14 +64,27 @@ namespace FLOMASTER.Services
         }
 
         /// <summary>Применение env к ProcessStartInfo ДО запуска (юнит-тестируемо, без процесса):
-        /// строки envText поверх унаследованного окружения psi, с &-семантикой.</summary>
-        public static void ApplyEnv(ProcessStartInfo psi, string envText)
+        /// строки envText поверх унаследованного окружения psi, с &-семантикой.
+        /// projectRoot/filePath — контекст для токенов %PROJECT_ROOT%/%FILE%/%FILE_DIR%.</summary>
+        public static void ApplyEnv(ProcessStartInfo psi, string envText, string? projectRoot = null, string? filePath = null)
         {
             foreach (var (key, value) in ParseEnv(envText))
             {
                 string? current = psi.EnvironmentVariables.ContainsKey(key) ? psi.EnvironmentVariables[key] : null;
-                psi.EnvironmentVariables[key] = ExpandEnvValue(value, current);
+                psi.EnvironmentVariables[key] = ExpandEnvValue(ExpandProjectTokens(value, projectRoot, filePath), current);
             }
+        }
+
+        /// <summary>Токены shot-контекста: %PROJECT_ROOT% — корень проекта, %FILE% — файл запуска,
+        /// %FILE_DIR% — его папка. Без контекста токены раскрываются в пустую строку.</summary>
+        public static string ExpandProjectTokens(string text, string? projectRoot, string? filePath)
+        {
+            if (string.IsNullOrEmpty(text)) return text ?? "";
+            var t = text
+                .Replace("%PROJECT_ROOT%", projectRoot ?? "")
+                .Replace("%FILE_DIR%", string.IsNullOrEmpty(filePath) ? "" : Path.GetDirectoryName(filePath) ?? "")
+                .Replace("%FILE%", filePath ?? "");
+            return t;
         }
 
         /// <summary>Разбор «KEY=VALUE» построчно: пустые и битые (без '=') строки пропускаются,

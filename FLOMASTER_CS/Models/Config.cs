@@ -129,6 +129,12 @@ namespace FLOMASTER.Models
         /// <summary>OCIO-оверрайд по корню проектов: путь корня → имя конфига ("" — нет оверрайда).</summary>
         public Dictionary<string, string> ProjectRootOcio { get; set; } = new();
 
+        /// <summary>Shot-контекст: env-блок по корню проектов (путь корня → «KEY=VALUE» на строку,
+        /// формат Profile.Env). Применяется к файловым запускам внутри корня поверх системного
+        /// окружения; значения и аргументы раскрывают %PROJECT_ROOT% / %FILE% / %FILE_DIR%.
+        /// Машино-локальный: в SettingsExport/синк не едет (как ProjectRootOcio).</summary>
+        public Dictionary<string, string> ProjectRootEnv { get; set; } = new();
+
         /// <summary>Мета размер/дата в строках Projects дашборда.</summary>
         public bool ProjectFileDetailsEnabled { get; set; } = true;
 
@@ -254,6 +260,10 @@ namespace FLOMASTER.Models
     public class ThemeColors
     {
         public string Name { get; set; } = "";
+
+        /// <summary>База кастомного слота (custom_theme.json): чьи цвета достраивают
+        /// незаданные поля файла. Используется только ThemeManager.LoadCustomTheme.</summary>
+        public string BasedOn { get; set; } = "";
         public string Bg { get; set; } = "";
         public string Panel { get; set; } = "";
         public string Accent { get; set; } = "";

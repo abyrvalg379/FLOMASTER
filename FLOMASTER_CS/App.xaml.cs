@@ -57,6 +57,8 @@ namespace FLOMASTER
             // варианты OCIO — эфемерные артефакты запусков, старше 30 дней уже никому не нужны.
             // Здесь, не в VM: MainViewModel конструируют тесты — они не должны трогать реальный %APPDATA%
             OcioService.PruneVariants(TimeSpan.FromDays(30));
+            // кастомный слот темы (custom_theme.json) — до VM: список тем строится в конструкторе
+            ThemeManager.LoadCustomTheme();
 
             var ocio = new OcioService();
             var viewModel = new MainViewModel(new ConfigManager(), ocio, new LaunchService(ocio));

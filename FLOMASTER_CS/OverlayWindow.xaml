@@ -694,13 +694,15 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <!-- аккордеон-заголовок компакт-режима (Narrow); в Wide скрыт -->
-                <controls:AccordionHeader x:Name="AccProjects" Grid.Row="0" Click="AccProjects_Click"/>
+                <controls:AccordionHeader x:Name="AccProjects" Grid.Row="0" Click="AccProjects_Click"
+                                          ToolTip="Right-click a project root chip: per-project Color config and Env (shot context — %PROJECT_ROOT% / %FILE% tokens)"/>
                 <Grid x:Name="ProjectsHeader" Grid.Row="1" Margin="0,0,0,14">
                     <StackPanel x:Name="ProjectsTitleBlock" Orientation="Horizontal" VerticalAlignment="Top">
                         <Rectangle Width="26" Height="3" Fill="{DynamicResource AccentBrush}"
                                    VerticalAlignment="Center" Margin="0,0,12,0"/>
                         <TextBlock x:Name="ProjectsSection" Text="PROJECTS" Foreground="{DynamicResource TextBrush}"
-                                   FontSize="14" FontWeight="SemiBold"/>
+                                   FontSize="14" FontWeight="SemiBold"
+                                   ToolTip="Right-click a project root chip: per-project Color config and Env (shot context — %PROJECT_ROOT% / %FILE% tokens)"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                         <!-- Сортировка проектов: A–Z / Date / Apps -->
@@ -761,6 +763,7 @@
                                     <ContextMenu Opened="RootChipMenu_Opened">
                                         <!-- подменю строится на открытии по актуальным конфигам -->
                                         <MenuItem Header="Color config"/>
+                                        <MenuItem Header="Env..." Click="RootEnv_Click" ToolTip="Project/shot context: environment variables for launches inside this root"/>
                                         <MenuItem Header="Reveal in Explorer" Click="RevealInExplorer_Menu" Tag="{Binding Path}"/>
                                         <MenuItem Header="Remove project folder" Click="RootRemove_Menu" Tag="{Binding Path}"/>
                                     </ContextMenu>
@@ -789,6 +792,13 @@
                                                     </Style.Triggers>
                                                 </Style>
                                             </Button.Style>
+                                            <Button.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="Open" Click="FileOpen_Menu"
+                                                              ToolTip="Open the file (same as a click)"/>
+                                                    <MenuItem Header="Reveal in Explorer" Click="RevealInExplorer_Menu" Tag="{Binding FullPath}"/>
+                                                </ContextMenu>
+                                            </Button.ContextMenu>
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto"/>

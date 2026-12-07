@@ -301,5 +301,18 @@ namespace FLOMASTER.Tests
             Assert.Equal("blender", config.Theme);
             Assert.DoesNotContain("not valid json", File.ReadAllText(ConfigPath)); // вылечен дефолтом
         }
+
+        [Fact]
+        public void Load_ProjectRootEnvMissingOrNull_NormalizedToEmptyMap()
+        {
+            // та же грабля NRE, что с projectRootOcio: поле может отсутствовать или быть null
+            File.WriteAllText(ConfigPath,
+                "{\n  \"theme\": \"maya\",\n  \"projectRootEnv\": null\n}");
+
+            var loaded = new ConfigManager(_dir).Load();
+
+            Assert.NotNull(loaded.ProjectRootEnv);
+            Assert.Empty(loaded.ProjectRootEnv);
+        }
     }
 }

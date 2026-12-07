@@ -136,6 +136,11 @@
             <Setter Property="Height" Value="28"/>
             <Setter Property="MinWidth" Value="180"/>
         </Style>
+        <!-- Имя объекта в комбобоксах: DisplayMemberPath не работает с кастомным шаблоном
+             ComboBox (селект-бокс берёт ItemTemplate, тот null — показывал FLOMASTER.Models.*) -->
+        <DataTemplate x:Key="NameItemTemplate">
+            <TextBlock Text="{Binding Name}"/>
+        </DataTemplate>
         <!-- Тёмный ListBox: навигация, scan paths, профили -->
         <Style TargetType="ListBox">
             <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
@@ -397,7 +402,16 @@
                     <StackPanel x:Name="Section4" Visibility="Collapsed">
                         <TextBlock Text="DEFAULT OCIO" Style="{StaticResource DlgHeader}"/>
                         <ComboBox Style="{StaticResource DlgCombo}" ItemsSource="{Binding OcioConfigs}" SelectedItem="{Binding DefaultOcio}"
-                                  DisplayMemberPath="Name" ToolTip="Used when launching from tray"/>
+                                  ItemTemplate="{StaticResource NameItemTemplate}" ToolTip="Used when launching from tray; built-in configs (ACES 1.3 / 2.0 Studio) can be the default too"/>
+                        <TextBlock Text="CUSTOM THEME" Style="{StaticResource DlgHeader}"/>
+                        <TextBlock Style="{StaticResource DlgDim}" TextWrapping="Wrap"
+                                   Text="Own branding over the seven curated themes: a visual editor with a color palette and live preview. Saved as custom_theme.json in %APPDATA%\FLOMASTER\ and applied immediately."/>
+                        <WrapPanel Margin="0,6,0,0">
+                            <Button Style="{StaticResource DlgBtn}" Content="Edit custom theme…" Click="EditCustomTheme_Click"
+                                    ToolTip="Open the theme editor: pick colors, see the preview, save &amp; apply"/>
+                            <Button Style="{StaticResource DlgBtn}" Content="Reload theme" Click="ReloadTheme_Click" Margin="8,0,0,0"
+                                    ToolTip="Re-read custom_theme.json (e.g. edited by hand or on another drive)"/>
+                        </WrapPanel>
                         <TextBlock Text="PROFILES" Style="{StaticResource DlgHeader}"/>
                         <ListBox x:Name="ProfilesList" ItemsSource="{Binding Profiles}" Height="150"
                                  Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"

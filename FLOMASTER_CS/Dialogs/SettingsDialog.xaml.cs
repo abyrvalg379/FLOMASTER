@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -50,6 +52,18 @@ namespace FLOMASTER.Dialogs
         {
             // биндинг SelectedItem={Binding UiScale} сам пишет VM; гвард на момент инициализации не нужен —
             // выбранное значение совпадает с конфигом
+        }
+
+        /// <summary>Кастомная тема: визуальный редактор с палитрой и превью — без правки JSON руками.</summary>
+        private void EditCustomTheme_Click(object sender, RoutedEventArgs e)
+        {
+            new ThemeEditorDialog(_vm) { Owner = this }.ShowDialog();
+        }
+
+        private void ReloadTheme_Click(object sender, RoutedEventArgs e)
+        {
+            ThemeManager.LoadCustomTheme();
+            _vm.ReloadCustomThemeList();
         }
 
         private void LevelCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

@@ -71,11 +71,14 @@ namespace FLOMASTER.Services
                 return 2;
             }
 
-            // «NO OCIO» — псевдо-конфиг без OCIO: в config.OcioConfigs его нет, резолвим явно
+            // «NO OCIO» — псевдо-конфиг без OCIO: в config.OcioConfigs его нет, резолвим явно.
+            // Встроенные конфиги (ACES 1.3 / 2.0 Studio) не персистятся — имя в профиле/дефолте
+            // ищем и среди них, иначе «not found» и запуск без OCIO
+            var known = config.OcioConfigs.Concat(ConfigManager.FindBuiltInConfigs()).ToList();
             var ocio = profile.OcioName == ConfigManager.NoOcioName
                 ? new OcioConfig { Name = ConfigManager.NoOcioName, IsNoOcio = true }
-                : config.OcioConfigs.FirstOrDefault(o => o.Name == profile.OcioName)
-                  ?? config.OcioConfigs.FirstOrDefault(o => o.Name == config.DefaultOcio);
+                : known.FirstOrDefault(o => o.Name == profile.OcioName)
+                  ?? known.FirstOrDefault(o => o.Name == config.DefaultOcio);
             if (ocio == null && !string.IsNullOrEmpty(profile.OcioName))
                 Console.Error.WriteLine($"OCIO '{profile.OcioName}' not found, launching without OCIO.");
 
@@ -93,8 +96,14 @@ namespace FLOMASTER.Services
                     : (string.IsNullOrEmpty(args) ? $"\"{project}\"" : $"{args} \"{project}\"");
             }
 
+            // токены shot-контекста в env профиля: раскрываем, когда известен файл проекта
+            var env = profile.Env;
+            if (!string.IsNullOrEmpty(project) && !string.IsNullOrEmpty(env))
+                env = LaunchService.ExpandProjectTokens(env,
+                    UiHelper.FindDeepestProjectRoot(project, config.ProjectRoots), project);
+
             var error = new LaunchService(new OcioService())
-                .Launch(preset.Exe, preset.Name, ocio, preset.RoleOverrides, args, profile.Env);
+                .Launch(preset.Exe, preset.Name, ocio, preset.RoleOverrides, args, env);
             if (error != null)
             {
                 Console.Error.WriteLine("Launch failed: " + error);

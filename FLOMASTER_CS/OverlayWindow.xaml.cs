@@ -304,7 +304,8 @@ namespace FLOMASTER
                     Raise(nameof(ResumeLabel));
                     UpdateResumeIcon();
                 }
-                else if (e.PropertyName == nameof(MainViewModel.ProjectRootOcio)) RebuildRootChips();
+                else if (e.PropertyName == nameof(MainViewModel.ProjectRootOcio)
+                      || e.PropertyName == nameof(MainViewModel.ProjectRootEnv)) RebuildRootChips();
                 else if (e.PropertyName == nameof(MainViewModel.SelectedOcio)) UpdateConfigChip(); // выбор мог смениться вне чипа (профиль, старт)
                 else if (e.PropertyName is nameof(MainViewModel.ProjectFileDetailsEnabled)
                     or nameof(MainViewModel.HighlightFileVersionEnabled))
@@ -1409,13 +1410,19 @@ namespace FLOMASTER
             foreach (var root in _vm.ProjectRoots)
             {
                 var overrideName = _vm.GetProjectRootOcio(root);
+                var envText = _vm.GetProjectRootEnv(root);
+                var hasEnv = !string.IsNullOrWhiteSpace(envText);
+                var hint = new System.Text.StringBuilder();
+                if (overrideName != null) hint.Append($"OCIO: {overrideName} (overridden)\n");
+                if (hasEnv) hint.Append($"env: {LaunchService.ParseEnv(envText).Count} vars\n");
+                hint.Append(root);
                 RootChips.Add(new OverlayChip
                 {
                     Name = RootDisplayName(root),
                     Path = root,
                     IsSelected = root == _vm.SelectedBrowserRoot,
-                    HasOcioOverride = overrideName != null,
-                    Hint = overrideName == null ? root : $"OCIO: {overrideName} (overridden)\n{root}"
+                    HasOcioOverride = overrideName != null || hasEnv, // маркер-точка: OCIO-оверрайд ИЛИ env
+                    Hint = hint.ToString()
                 });
             }
             ProjectsSection.Visibility = RootChips.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -1561,6 +1568,19 @@ namespace FLOMASTER
                 mi.Items.Add(item);
             }
         }
+
+        /// <summary>Env-контекст корня (shot-контекст): диалог с таблицей KEY/VALUE.</summary>
+        private void RootEnv_Click(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.DataContext is not OverlayChip chip) return;
+            var dlg = new Dialogs.ProjectEnvDialog(_vm, chip.Path) { Owner = this };
+            dlg.ShowDialog(); // сохранение — внутри диалога через SetProjectRootEnv
+            RebuildRootChips();
+        }
+
+        /// <summary>«Open» в контекст-меню строки файла — тот же путь, что клик по строке
+        /// (DataContext MenuItem = OverlayTile, Tile_Click разбирает Payload).</summary>
+        private void FileOpen_Menu(object sender, RoutedEventArgs e) => Tile_Click(sender, e);
 
         /// <summary>Части имени для рендера Runs: base + акцентный _vNNN + расширение.
         /// Подсветка выключена — имя целиком одним Run'ом, без хвоста.</summary>

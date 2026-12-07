@@ -10,6 +10,7 @@ r"""Финализация оглавления (двухпроходная) д�
   3) пере-конвертация pdf.
 """
 
+import glob
 import json
 import os
 import re
@@ -19,13 +20,32 @@ import sys
 import pymupdf
 
 SOFFICE = r'C:\Program Files\LibreOffice\program\soffice.exe'
-PLACEHOLDER = os.path.expanduser(
-    r'~/.zcode/cli/plugins/cache/zcode-plugins-official/documents/0.1.7/skills/docx/scripts/add_toc_placeholders.py')
+
+
+def find_placeholder():
+    """Хелпер add_toc_placeholders.py: ищем по glob среди версий плагина documents
+    (жёсткий путь documents\\X.Y.Z ломался при обновлении плагина), берём самую свежую."""
+    pattern = os.path.expanduser(
+        r'~/.zcode/cli/plugins/cache/zcode-plugins-official/documents/*/skills/docx/scripts/add_toc_placeholders.py')
+
+    def ver(path):
+        m = re.search(r'documents[\\/](\d+(?:\.\d+)*)[\\/]', path)
+        return [int(x) for x in m.group(1).split('.')] if m else [0]
+
+    candidates = sorted(glob.glob(pattern), key=ver)
+    if not candidates:
+        sys.exit('add_toc_placeholders.py not found, glob: ' + pattern)
+    return candidates[-1]
+
+
+PLACEHOLDER = find_placeholder()
 
 
 def convert(name):
-    subprocess.run([SOFFICE, '--headless', '--convert-to', 'pdf', '--outdir', '.',
-                    name + '.docx'], capture_output=True)
+    r = subprocess.run([SOFFICE, '--headless', '--convert-to', 'pdf', '--outdir', '.',
+                        name + '.docx'], capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(f'soffice convert failed (exit {r.returncode}): {r.stderr or r.stdout}')
 
 
 def main():
@@ -59,9 +79,11 @@ def main():
     json.dump(entries, open(name + '.entries.json', 'w', encoding='utf-8'),
               ensure_ascii=False)
 
-    subprocess.run([sys.executable, PLACEHOLDER, name + '.docx',
-                    '--entries', json.dumps(entries, ensure_ascii=False)],
-                   capture_output=True, text=True)
+    r = subprocess.run([sys.executable, PLACEHOLDER, name + '.docx',
+                        '--entries', json.dumps(entries, ensure_ascii=False)],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(f'add_toc_placeholders failed (exit {r.returncode}): {r.stderr or r.stdout}')
     convert(name)
     d = pymupdf.open(name + '.pdf')
     print('finish:', name, '- pages:', len(d))

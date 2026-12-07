@@ -1,6 +1,7 @@
 <Window x:Class="FLOMASTER.Dialogs.CreateProfileDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:FLOMASTER.Controls"
         Title="Create profile" Height="560" Width="520"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         Background="{DynamicResource BgBrush}">
@@ -154,9 +155,8 @@
             <TextBlock Text="ARGUMENTS (OPTIONAL)" Style="{StaticResource DlgLabel}"/>
             <TextBox x:Name="ArgsBox" ToolTip="Command-line arguments appended at launch"/>
             <TextBlock Text="ENVIRONMENT VARIABLES (OPTIONAL)" Style="{StaticResource DlgLabel}"/>
-            <TextBox x:Name="EnvBox" Height="64" AcceptsReturn="True" TextWrapping="Wrap"
-                     VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"
-                     ToolTip="One KEY=VALUE per line, merged over the child process environment. Example: HOUDINI_PATH=D:\pipe\houdini;&amp; — the marker is replaced with the current value (Houdini append convention)"/>
+            <controls:EnvTable x:Name="EnvTable"
+                     ToolTip="KEY=VALUE rows, merged over the child process environment. Example: HOUDINI_PATH=D:\pipe\houdini;&amp; — the marker is replaced with the current value (Houdini append convention). The tokens %PROJECT_ROOT% / %FILE% / %FILE_DIR% expand when a project file is known (file launches, CLI --project)"/>
         </StackPanel>
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,0,20,14">
             <Button Content="Cancel" Width="90" Style="{StaticResource BtnStyle}" Click="Cancel_Click"/>

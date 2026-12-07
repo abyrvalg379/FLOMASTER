@@ -552,6 +552,50 @@ namespace FLOMASTER.ViewModels
             return msg;
         }
 
+        /// <summary>Мапа env-блоков корней (shot-контекст) — для UI/ребилда маркеров.</summary>
+        public Dictionary<string, string> ProjectRootEnv => _config.ProjectRootEnv;
+
+        /// <summary>Env-блок корня ("" — не настроен).</summary>
+        public string GetProjectRootEnv(string root)
+        {
+            _config.ProjectRootEnv ??= new(); // гард: конфиг без поля/с null (свежая установка)
+            return root != null && _config.ProjectRootEnv.TryGetValue(root, out var v) ? v ?? "" : "";
+        }
+
+        /// <summary>Назначить/снять env-блок корня (null/пусто — снять).</summary>
+        public void SetProjectRootEnv(string root, string? env)
+        {
+            if (string.IsNullOrEmpty(root)) return;
+            _config.ProjectRootEnv ??= new(); // гард: конфиг без поля/с null (свежая установка)
+            if (string.IsNullOrWhiteSpace(env)) _config.ProjectRootEnv.Remove(root);
+            else _config.ProjectRootEnv[root] = env;
+            _store.Save(_config);
+            OnPropertyChanged(nameof(ProjectRootEnv)); // маркер на чипе корня перестраивается
+        }
+
+        /// <summary>Env-контекст корня (shot-контекст): блок «KEY=VALUE» самого глубокого корня
+        /// с настройкой применяется к psi поверх системного окружения (ДО OCIO — конфиг главнее).
+        /// Возвращает фрагмент статуса либо null (env корня не настроен).</summary>
+        private string? ApplyProjectRootEnv(string filePath, ProcessStartInfo psi)
+        {
+            _config.ProjectRootEnv ??= new(); // гард: конфиг без поля/с null (свежая установка)
+            var root = UiHelper.FindDeepestProjectRoot(filePath, _config.ProjectRootEnv.Keys);
+            if (root == null) return null;
+            var text = _config.ProjectRootEnv[root];
+            if (string.IsNullOrWhiteSpace(text)) return null;
+            LaunchService.ApplyEnv(psi, text, root, filePath);
+            var project = Path.GetFileName(UiHelper.NormalizePath(root));
+            Logger.Log("Env", $"Project root env applied for '{root}' ({LaunchService.ParseEnv(text).Count} vars)", "info");
+            return $"project env: {project}";
+        }
+
+        /// <summary>Корень для токенов %PROJECT_ROOT% в аргументах/значениях (все корни + с env).</summary>
+        private string? ProjectTokenRoot(string filePath)
+        {
+            _config.ProjectRootEnv ??= new(); // гард: конфиг без поля/с null (свежая установка)
+            return UiHelper.FindDeepestProjectRoot(filePath, _config.ProjectRoots.Concat(_config.ProjectRootEnv.Keys));
+        }
+
         /// <summary>Мета размер/дата в строках Projects (APPEARANCE).</summary>
         public bool ProjectFileDetailsEnabled
         {
@@ -957,6 +1001,19 @@ namespace FLOMASTER.ViewModels
         // Theme names for selector
         public ObservableCollection<string> Themes { get; } = new();
 
+        /// <summary>Перечитать custom_theme.json: слот Custom появляется/исчезает в списке тем
+        /// (строится из ThemeManager.ThemeOrder). Выбранная тема сохраняется, если не выпала.</summary>
+        public void ReloadCustomThemeList()
+        {
+            Services.ThemeManager.LoadCustomTheme();
+            Themes.Clear();
+            foreach (var key in Services.ThemeManager.ThemeOrder) Themes.Add(Services.ThemeManager.Themes[key].Name);
+            if (!Themes.Contains(SelectedTheme)) SelectedTheme = Themes.FirstOrDefault() ?? "Blender";
+            StatusText = Themes.Contains("Custom")
+                ? "Custom theme loaded — pick 'Custom' in the theme menu"
+                : "No custom theme (custom_theme.json missing or broken)";
+        }
+
         // Quick commands for selected app
         public ObservableCollection<QuickCommand> QuickCommands { get; } = new();
 
@@ -1289,7 +1346,9 @@ namespace FLOMASTER.ViewModels
 
             try
             {
-                var psi = new ProcessStartInfo { FileName = target.Exe, UseShellExecute = false, Arguments = target.CombineArgs($"\"{filePath}\"") };
+                var psi = new ProcessStartInfo { FileName = target.Exe, UseShellExecute = false };
+                var envSwitch = ApplyProjectRootEnv(filePath, psi); // shot-контекст: env корня ДО OCIO
+                psi.Arguments = LaunchService.ExpandProjectTokens(target.CombineArgs($"\"{filePath}\""), ProjectTokenRoot(filePath), filePath);
                 var cwd = Path.GetDirectoryName(filePath);
                 if (!string.IsNullOrEmpty(cwd)) psi.WorkingDirectory = cwd;
                 _ocio.ApplyOcio(psi, SelectedOcio, target.Exe);
@@ -1301,7 +1360,8 @@ namespace FLOMASTER.ViewModels
                 StatusText = (routed
                     ? $"Opened: {Path.GetFileName(filePath)} → {target.Name}"
                     : $"Opened: {Path.GetFileName(filePath)}")
-                    + (ocioSwitch == null ? "" : $" · {ocioSwitch}");
+                    + (ocioSwitch == null ? "" : $" · {ocioSwitch}")
+                    + (envSwitch == null ? "" : $" · {envSwitch}");
             }
             catch (Exception ex)
             {
@@ -1319,7 +1379,9 @@ namespace FLOMASTER.ViewModels
             var ocioSwitch = ApplyProjectRootOcio(filePath); // оверрайд корня — ДО запуска
             try
             {
-                var psi = new ProcessStartInfo { FileName = target.Exe, UseShellExecute = false, Arguments = target.CombineArgs($"\"{filePath}\"") };
+                var psi = new ProcessStartInfo { FileName = target.Exe, UseShellExecute = false };
+                var envSwitch = ApplyProjectRootEnv(filePath, psi); // shot-контекст: env корня ДО OCIO
+                psi.Arguments = LaunchService.ExpandProjectTokens(target.CombineArgs($"\"{filePath}\""), ProjectTokenRoot(filePath), filePath);
                 var cwd = Path.GetDirectoryName(filePath);
                 if (!string.IsNullOrEmpty(cwd)) psi.WorkingDirectory = cwd;
                 _ocio.ApplyOcio(psi, SelectedOcio, target.Exe);
@@ -1329,7 +1391,8 @@ namespace FLOMASTER.ViewModels
                 AddRecentFile(filePath);
                 RecordLaunch(target.Name, SelectedOcio?.Name, filePath);
                 StatusText = $"Opened: {Path.GetFileName(filePath)} → {target.Name}"
-                    + (ocioSwitch == null ? "" : $" · {ocioSwitch}");
+                    + (ocioSwitch == null ? "" : $" · {ocioSwitch}")
+                    + (envSwitch == null ? "" : $" · {envSwitch}");
             }
             catch (Exception ex)
             {
@@ -1346,6 +1409,7 @@ namespace FLOMASTER.ViewModels
             var ocioSwitch = ApplyProjectRootOcio(filePath); // оверрайд корня — ДО запуска
             var ocio = SelectedOcio;
             var psi = new ProcessStartInfo { FileName = SelectedPreset.Exe, Arguments = $"\"{filePath}\"", UseShellExecute = false };
+            var envSwitch = ApplyProjectRootEnv(filePath, psi); // shot-контекст: env корня ДО OCIO
             var cwd = Path.GetDirectoryName(filePath);
             if (!string.IsNullOrEmpty(cwd)) psi.WorkingDirectory = cwd;
             _ocio.ApplyOcio(psi, ocio, SelectedPreset.Exe);
@@ -1353,7 +1417,8 @@ namespace FLOMASTER.ViewModels
             Logger.Log(SelectedPreset.Name, SelectedPreset.Exe, ocio?.Name ?? "", $"open: {filePath}");
             RecordLaunch(SelectedPreset.Name, ocio?.Name, filePath);
             StatusText = $"Opened: {Path.GetFileName(filePath)}"
-                + (ocioSwitch == null ? "" : $" · {ocioSwitch}");
+                + (ocioSwitch == null ? "" : $" · {ocioSwitch}")
+                + (envSwitch == null ? "" : $" · {envSwitch}");
         }
 
         private void AddQuickCommand(string cmd)
