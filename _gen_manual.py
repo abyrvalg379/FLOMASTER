@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-r'''FLOMASTER - Руководство пользователя (RU + EN). Генератор DOCX. Версия V2.9.
+r'''FLOMASTER - Руководство пользователя (RU + EN). Генератор DOCX. Версия V2.9.1.
 
 Хелперы стиля наследуют семейства STUKACH/LAMPOCHKA/TOCHKA,
 акцент - фирменный оранжевый FLOMASTER #E87D0D.
@@ -242,6 +242,8 @@ def build_ru():
            'плагин-скрипт (через NUKE_PATH) переводит Project Settings в режим OCIO и '
            'указывает конфиг лаунчера автоматически. Переменная окружения не задаётся: '
            'конфиг можно переключать изнутри сессии, собственные NUKE_PATH сохраняются. '
+           'Поле пути в Project Settings показывает имя конфига: копия лежит в '
+           '%APPDATA%\\FLOMASTER\\nuke\\configs\\<имя>.ocio (например ACES 1.2.ocio). '
            'Галка Inject OCIO into Nuke color management (instead of env lock) выключает '
            'внедрение - вернётся прежний режим с переменной OCIO: Nuke сообщит «OCIO '
            'environment variable is set», залочит смену конфига, и режим колор-менеджмента '
@@ -616,7 +618,9 @@ def build_en():
            'plugin script (via NUKE_PATH) switches Project Settings to the OCIO mode and '
            'points Nuke at the launcher config automatically. The environment variable is not '
            'set: the config can be switched from inside the session and your own NUKE_PATH is '
-           'preserved. The Inject OCIO into Nuke color management (instead of env lock) toggle '
+           'preserved. The path field in Project Settings shows the config name: the copy lives '
+           'at %APPDATA%\\FLOMASTER\\nuke\\configs\\<name>.ocio (e.g. ACES 1.2.ocio). '
+           'The Inject OCIO into Nuke color management (instead of env lock) toggle '
            'turns the injection off - the old variable-based mode returns: Nuke shows "OCIO '
            'environment variable is set", locks config switching, and the color-management '
            'mode has to be enabled manually in Project Settings → Color. Since Nuke 16, Nuke, '
