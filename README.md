@@ -38,16 +38,19 @@
 
 ---
 
-## What's New in v2.7.2
+## What's New in v2.8
 
-- **Compact widget as the primary form** — the launcher is a compact strip at the right screen edge; **Expand to dashboard** slides it out to the full dashboard and back. Two fixed forms (no edge-resize): compact width and the dashboard
-- **Smooth expand/collapse** — the window slides out into the free space (system slide animation); content is prepared before the move, so tiles don't jump
-- **Search + running chips** — a search field with chips of running apps in the same row (chips wrap below on narrow widths)
-- **Version groups in PROJECTS** — `name_v012.blend (+11)` rows group file versions (pinned file wins as the main one) + a **Resume** chip to get back to your last launch
-- **Per-profile env vars & per-project OCIO** — profiles can expand env vars (`KEY=VALUE&`), project roots can override the color config (switches on project open)
-- **Adaptive dashboard** — three columns on wide screens, accordion on narrow ones
+- **Project / shot context** — right-click a project root → Env…: environment variables apply to every file launched inside the root; tokens `%PROJECT_ROOT%`, `%FILE%`, `%FILE_DIR%` expand in values and command arguments
+- **Env tables for profiles** — KEY=VALUE rows with a "+ Add" button and `.env` import; the Houdini-style `&` append convention still works
+- **Custom theme editor** — Settings → Profiles & color → Edit custom theme…: Windows color picker, hex fields, live preview, basedOn inheritance; saved and applied immediately
+- **Built-in configs as default** — ACES 1.3 / 2.0 Studio can now be the default OCIO and live in profiles (tray and CLI launches included)
+- **Right-click everywhere in PROJECTS** — root chips: color config / env / reveal / remove; file rows: Open / Reveal in Explorer
+- **Durable config store** — atomic saves, a rolling `launcher_config.json.bak` and automatic recovery if the file is ever corrupted
 
-Smoke 24/24, unit tests 254.
+Smoke 24/24, unit tests 273.
+
+### [v2.7.2](https://github.com/abyrvalg379/FLOMASTER/releases/tag/v2.7.2) — compact widget, slide transitions, search & chips
+The launcher became a compact strip at the right screen edge that slides out into the full dashboard and back (two fixed forms, no edge-resize); search with running-app chips, version groups in PROJECTS with a Resume chip, per-profile env vars, per-project OCIO and an adaptive dashboard. Smoke 24/24, unit tests 254.
 
 ### [v2.7.1](https://github.com/abyrvalg379/FLOMASTER/releases/tag/v2.7.1) — built-in OCIO configs (ACES 1.3, ACES 2.0 Studio)
 The launcher ships with ready-made color configurations like Nuke does (official Academy studio configs, BSD 3-Clause) and COLOR CONFIG became a single dropdown chip. Smoke 22/22, unit tests 215.

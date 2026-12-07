@@ -4,7 +4,7 @@ import os
 import zipfile
 
 root = r'D:\AI\ZCode\Project\FLOMASTER\out\v2.8.0'
-out = os.path.join(root, 'FLOMASTER_v2.8.0.zip')
+out = os.path.join(root, 'FLOMASTER_v2.8.zip')
 with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
     for dirpath, _, files in os.walk(root):
         for f in sorted(files):
