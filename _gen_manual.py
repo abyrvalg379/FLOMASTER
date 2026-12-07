@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-r'''FLOMASTER - Руководство пользователя (RU + EN). Генератор DOCX. Версия V2.9.1.
+r'''FLOMASTER - Руководство пользователя (RU + EN). Генератор DOCX. Версия V2.9.2.
 
 Хелперы стиля наследуют семейства STUKACH/LAMPOCHKA/TOCHKA,
 акцент - фирменный оранжевый FLOMASTER #E87D0D.
@@ -196,6 +196,13 @@ def build_ru():
            'настройках), и перетаскивается за шапку между мониторами — под каждый монитор '
            'подстраиваются размеры. Если поверх окон не нужно — снимите галку Dashboard on top. '
            'Галка Start with dashboard включает запуск лаунчера сразу с дашборда.')
+    p(doc, 'Формы ⇱/⇩ (кнопки в правом верхнем углу): ⇱ разворачивает компакт-полосу в дашборд, '
+           '⇩ сжимает обратно — кнопка всегда в одной точке, её можно тыкать вслепую. Переход — '
+           'плавное «открытие»: интерфейс на время движения прячется, панель едет полупрозрачной, '
+           'плитки появляются одним кадром в момент остановки; галка Launcher animation '
+           'выключает анимацию (мгновенное переключение). Окно можно тянуть за край и угол мышью: '
+           'во время тяги интерфейс прячется, после отпускания раскладка обновляется, размер '
+           'запоминается.')
 
     h1(doc, '8. Файлы проектов')
     p(doc, 'Перетащите файл проекта на окно лаунчера — файл откроется в правильном приложении с '
@@ -297,13 +304,14 @@ def build_ru():
         ('Always on top', 'маленькое окно поверх всех'),
         ('Dashboard on top', 'полноэкранный дашборд поверх всех окон'),
         ('Global hotkey + кнопка сочетания', 'глобальный хоткей: показать/спрятать дашборд; кнопка рядом (Ctrl+Alt+F по умолчанию) записывает новое сочетание — клик, нажать клавиши, Esc — отмена'),
-        ('Auto EN keyboard layout (Houdini, Maya)', 'автопереключение на английскую раскладку при входе в Houdini/Maya (русская ломает хоткеи); Alt+Shift внутри приложения всё ещё работает'),
+        ('Auto EN layout (DCC)', 'автопереключение на английскую раскладку при входе в приложение (русская ломает хоткеи); Alt+Shift внутри приложения всё ещё работает'),
         ('Hotkey opens dashboard', 'что открывает хоткей: дашборд или маленькое окно'),
         ('Launcher animation', 'включить/выключить анимацию панелей'),
         ('Default OCIO', 'конфиг по умолчанию для запусков из трея; дефолтным может стать и встроенный конфиг (ACES 1.3 / 2.0 Studio)'),
         ('Edit custom theme…', 'визуальный редактор своей темы: палитра, hex, превью, сохранение и применение'),
         ('Inject OCIO into Nuke color management (instead of env lock)', 'конфиг лаунчера внедряется в колор-менеджмент Nuke без переменной окружения — конфиг можно менять изнутри сессии'),
-        ('NumLock on in DCC (Houdini/Maya)', 'NumLock включается при входе в приложение — цифровая навигация работает независимо от состояния клавиатуры'),
+        ('NumLock on focus (DCC)', 'NumLock включается при входе в приложение — цифровая навигация работает независимо от состояния клавиатуры'),
+        ('All applications (not only DCC)', 'сторож раскладки и NumLock действует во всех приложениях, а не только в списке DCC (Houdini/Maya/mplay) — хоткеи везде остаются на тех же физических клавишах; выключите, чтобы вернуться к списку DCC'),
         ('Preflight checks before opening a file', 'проверка корня проекта, места на диске и файла OCIO перед файловым запуском (⚠ в статусе, не блокирует)'),
         ('High performance power plan while DCC runs', 'схема питания High Performance, пока открыто приложение; прежняя схема восстанавливается после'),
         ('Explorer context menu: Open in FLOMASTER', 'пункт «Открыть в FLOMASTER» в контекстном меню проводника для файлов проектов'),
@@ -571,6 +579,13 @@ def build_en():
            'settings) and can be dragged between monitors by its header — sizes adapt to each '
            'monitor. If you do not need it above other windows — untick Dashboard on top. The '
            'Start with dashboard toggle makes the launcher open with the fullscreen dashboard.')
+    p(doc, 'The forms (the buttons at the top right): expand unfolds the compact strip into '
+           'the dashboard, collapse folds it back — the button stays in one spot so you can '
+           'click it blindly. The transition is a smooth "open": the UI hides while moving, '
+           'the panel glides translucent and the tiles snap in one frame at the stop; the '
+           'Launcher animation toggle turns the animation off (instant switch). The window can '
+           'also be dragged by its edges and corners: the UI hides during the drag, the layout '
+           'refreshes at release and the size is remembered.')
 
     h1(doc, '8. Project files')
     p(doc, 'Drag a project file onto the launcher window — the file opens in the matching '
@@ -673,13 +688,14 @@ def build_en():
         ('Always on top', 'the small launcher window above all others'),
         ('Dashboard on top', 'fullscreen dashboard above all windows'),
         ('Global hotkey + combination button', 'global hotkey: show/hide the dashboard; the button next to it (Ctrl+Alt+F by default) records a new combination — click, press keys, Esc cancels'),
-        ('Auto EN keyboard layout (Houdini, Maya)', 'switches the keyboard to English automatically when entering Houdini/Maya (a Russian layout breaks DCC hotkeys); Alt+Shift inside the app still works'),
+        ('Auto EN layout (DCC)', 'switches the keyboard to English automatically when entering an app (a Russian layout breaks hotkeys); Alt+Shift inside the app still works'),
         ('Hotkey opens dashboard', 'what the hotkey opens: the dashboard or the small window'),
         ('Launcher animation', 'enable/disable panel animation'),
         ('Default OCIO', 'default config for tray launches; a built-in config (ACES 1.3 / 2.0 Studio) can be the default too'),
         ('Edit custom theme…', 'visual editor of your own theme: palette, hex, preview, save and apply'),
         ('Inject OCIO into Nuke color management (instead of env lock)', 'the launcher config is injected into Nuke color management without the environment variable — the config can be switched from inside the session'),
-        ('NumLock on in DCC (Houdini/Maya)', 'NumLock turns on when entering a DCC — numpad navigation works regardless of the keyboard state'),
+        ('NumLock on focus (DCC)', 'NumLock turns on when entering an app — numpad navigation works regardless of the keyboard state'),
+        ('All applications (not only DCC)', 'the keyboard guard covers every application, not only the DCC list (Houdini/Maya/mplay) — hotkeys stay on the same physical keys everywhere; untick to return to the DCC-only list'),
         ('Preflight checks before opening a file', 'checks the project root, disk space and the OCIO file before a file launch (⚠ in the status, never blocks)'),
         ('High performance power plan while DCC runs', 'the High Performance power scheme while an application is open; the previous scheme is restored afterwards'),
         ('Explorer context menu: Open in FLOMASTER', 'the "Open in FLOMASTER" Explorer context menu item for project files'),
