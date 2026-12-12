@@ -31,16 +31,6 @@
 
 ---
 
-## Скриншоты
-
-![Пикер ролей](docs/screenshot_roles.jpg)
-
-| | |
-|:---:|:---:|
-| ![Главное окно](docs/screenshot_main.jpg) | ![Настройки](docs/screenshot_settings.jpg) |
-
-![Окно лога](docs/screenshot_log.jpg)
-
 ---
 
 ## Что нового в v2.9.3

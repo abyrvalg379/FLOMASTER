@@ -31,16 +31,6 @@
 
 ---
 
-## Screenshots
-
-![Role picker](docs/screenshot_roles.jpg)
-
-| | |
-|:---:|:---:|
-| ![Main window](docs/screenshot_main.jpg) | ![Settings](docs/screenshot_settings.jpg) |
-
-![Log window](docs/screenshot_log.jpg)
-
 ---
 
 ## What's New in v2.9.3
