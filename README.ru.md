@@ -10,7 +10,7 @@
 
 **Демо:** [FLOMASTER_demo.mp4](https://github.com/abyrvalg379/FLOMASTER/releases/download/v2.9.3/FLOMASTER_demo.mp4) — обзор лаунчера и OCIO-раундтрип в Nuke (80 с).
 
-[![FLOMASTER demo](docs/demo_poster.jpg)](https://github.com/abyrvalg379/FLOMASTER/releases/download/v2.9.3/FLOMASTER_demo.mp4)
+[![FLOMASTER demo](docs/demo.gif)](https://github.com/abyrvalg379/FLOMASTER/releases/download/v2.9.3/FLOMASTER_demo.mp4)
 
 
 *English documentation: [README.md](README.md)*

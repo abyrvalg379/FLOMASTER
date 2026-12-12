@@ -10,7 +10,7 @@
 
 **Demo:** [FLOMASTER_demo.mp4](https://github.com/abyrvalg379/FLOMASTER/releases/download/v2.9.3/FLOMASTER_demo.mp4) — launcher overview and the OCIO roundtrip into Nuke (80 s).
 
-[![FLOMASTER demo](docs/demo_poster.jpg)](https://github.com/abyrvalg379/FLOMASTER/releases/download/v2.9.3/FLOMASTER_demo.mp4)
+[![FLOMASTER demo](docs/demo.gif)](https://github.com/abyrvalg379/FLOMASTER/releases/download/v2.9.3/FLOMASTER_demo.mp4)
 
 
 *Документация на русском: [README.ru.md](README.ru.md)*
