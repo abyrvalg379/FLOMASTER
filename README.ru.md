@@ -4,11 +4,11 @@
 
 [![Release](https://img.shields.io/github/v/release/abyrvalg379/FLOMASTER)](https://github.com/abyrvalg379/FLOMASTER/releases/latest)
 [![Windows](https://img.shields.io/badge/Windows-10%2F11-0078D6?logo=windows11&logoColor=white)](https://github.com/abyrvalg379/FLOMASTER/blob/main/README.ru.md#быстрый-старт)
-[![smoke](https://img.shields.io/badge/smoke-22%2F22%20passing-brightgreen)](test/smoke_flomaster.py)
+[![smoke](https://img.shields.io/badge/smoke-24%2F24%20passing-brightgreen)](test/smoke_flomaster.py)
 
-**OCIO-лаунчер** — единая точка запуска DCC-приложений с поддержкой кастомного цветового пространства ACES 1.2.
+**OCIO-лаунчер** — единая точка запуска DCC-приложений с управлением цветом ACES — ACES 1.2 по умолчанию, плюс встроенные конфиги ACES 1.3 / 2.0 Studio.
 
-**Демо:** [FLOMASTER_demo.mp4](https://github.com/abyrvalg379/FLOMASTER/releases/download/v2.9.3/FLOMASTER_demo.mp4) — обзор лаунчера и OCIO-раундтрип в Nuke (80 с).
+**Демо:** [FLOMASTER_demo.mp4](https://github.com/abyrvalg379/FLOMASTER/releases/download/v2.9.3/FLOMASTER_demo.mp4) — обзор лаунчера: плитки приложений, недавние файлы, смена OCIO-конфига и сессия в Substance Painter (80 с).
 
 [![FLOMASTER demo](docs/demo.gif)](https://github.com/abyrvalg379/FLOMASTER/releases/download/v2.9.3/FLOMASTER_demo.mp4)
 
@@ -50,11 +50,12 @@
 
 ```
 FLOMASTER.exe --list-profiles
+FLOMASTER.exe --open <файл-проекта>
 FLOMASTER.exe --launch "Проект А" 
 FLOMASTER.exe --launch "Проект А" --project "D:\projects\A\shot_042.blend"
 ```
 
-`--project` добавляет файл к аргументам профиля (или подставляется вместо плейсхолдера `{file}`, если он есть в профиле). Коды возврата: `0` — запущено, `2` — не найден профиль/пресет/файл, `1` — ошибка запуска — удобно для скриптов.
+`--open` открывает файл проекта напрямую — тот же пайплайн, что и клик в PROJECTS (маршрутизация, OCIO/env проекта). `--project` добавляет файл к аргументам профиля (или подставляется вместо плейсхолдера `{file}`, если он есть в профиле). Коды возврата: `0` — запущено, `2` — не найден профиль/пресет/файл, `1` — ошибка запуска — удобно для скриптов.
 
 ---
 
@@ -84,6 +85,16 @@ FLOMASTER.exe --launch "Проект А" --project "D:\projects\A\shot_042.blend
 ### Недавние файлы
 Недавно открытые файлы: `.blend`, `.spp`, `.ma`, `.mb`, `.hip`, `.hipl`, `.hipnc`, `.nk`
 
+
+### Проекты
+Корни проектов со списками файлов: клик открывает файл в правильном приложении с правильным OCIO; встроенный браузер папок («+») находит новые проекты.
+
+### Профили
+Сохранённые связки запуска (приложение + OCIO + аргументы + env) — один клик запускает рабочее окружение таска.
+
+### Роли OCIO
+Пикер колорспейсов по ролям: шторка с деревом по семействам и поиском; Reset возвращает значения конфига.
+
 ### Drag & Drop
 - `.exe` → создать пресет (спросит имя)
 - Файл проекта → открыть выбранным приложением с применённым OCIO
@@ -98,13 +109,17 @@ FLOMASTER.exe --launch "Проект А" --project "D:\projects\A\shot_042.blend
 Все запуски логируются: время, пользователь, приложение, OCIO-конфиг, коды выхода. Просмотр — кнопкой Log.
 
 ### Настройки
-- **Тема** — выбор цветовой темы
-- **Запуск с Windows** — автостарт, свёрнутым в трей
-- **Поверх всех окон** — окно выше остальных
+- **Тема** — выбор цветовой темы (плюс визуальный редактор своей темы)
+- **Запуск с Windows / с дашбордом** — поведение при старте
+- **Поверх всех окон** — полоса и дашборд поверх остальных окон
 - **Плавная анимация** — включить/отключить анимацию панелей
 - **OCIO по умолчанию** — конфиг для запусков из трея
+- **Клавиатурный сторож** — авто-английская раскладка и NumLock при фокусе (все приложения лаунчера или только Houdini/Maya)
+- **Интеграция с проводником** — «Открыть в FLOMASTER» в контекстном меню файлов
+- **Preflight / PowerBoost** — проверки перед запуском и High Performance на время работы DCC
+- **Внедрение OCIO в Nuke** — конфиг в колор-менеджмент Nuke (env-лок — запасной режим)
 - **Папки сканирования** — свои папки для автоскана
-- **Ярлыки** — в меню «Пуск» и на рабочем столе
+- **Ярлыки / SYNC** — ярлыки «Пуск»/рабочий стол, экспорт/импорт настроек
 
 ---
 
@@ -118,8 +133,11 @@ FLOMASTER/
 ├── LICENSE.txt               ← Лицензия MIT
 ├── README.md                 ← Английский README
 ├── README.ru.md              ← Этот файл
-└── ocio/                     ← Конфиг ACES 1.2
-    ├── config.ocio
+├── install_flomaster.ps1     ← Установщик (копирует в Program Files)
+├── flomaster.ico             ← Иконка
+└── ocio/                     ← Цветовые конфиги
+    ├── config.ocio           ← ACES 1.2 (дефолтный)
+    ├── configs/              ← Встроенные ACES 1.3 / 2.0 Studio
     └── luts/
 ```
 
@@ -138,7 +156,7 @@ FLOMASTER/
 | Blender | Нативно (переменная окружения OCIO) |
 | Maya | Нативно (переменная окружения OCIO) |
 | Houdini | Нативно (переменная окружения OCIO) |
-| Nuke | Нативно (переменная окружения OCIO) |
+| Nuke | Нативно — конфиг внедряется в колор-менеджмент Nuke (env-лок — запасной режим в настройках) |
 | DaVinci Resolve | Нативно (переменная окружения OCIO) |
 | Substance Painter | Нативно (переменная окружения OCIO) |
 | Unreal Engine | Через аргумент `-ocio=` (env-переменную не читает) |
