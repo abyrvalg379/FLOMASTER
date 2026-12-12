@@ -8,6 +8,8 @@
 
 **OCIO Launcher** — a unified launch point for DCC applications with custom ACES 1.2 color space support.
 
+**Demo:** [FLOMASTER_demo.mp4](https://github.com/abyrvalg379/FLOMASTER/releases/download/v2.9.3/FLOMASTER_demo.mp4) — launcher overview and the OCIO roundtrip into Nuke (80 s).
+
 *Документация на русском: [README.ru.md](README.ru.md)*
 
 ---

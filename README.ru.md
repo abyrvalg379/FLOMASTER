@@ -8,6 +8,8 @@
 
 **OCIO-лаунчер** — единая точка запуска DCC-приложений с поддержкой кастомного цветового пространства ACES 1.2.
 
+**Демо:** [FLOMASTER_demo.mp4](https://github.com/abyrvalg379/FLOMASTER/releases/download/v2.9.3/FLOMASTER_demo.mp4) — обзор лаунчера и OCIO-раундтрип в Nuke (80 с).
+
 *English documentation: [README.md](README.md)*
 
 ---
