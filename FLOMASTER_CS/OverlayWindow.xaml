@@ -521,16 +521,24 @@
              высота Grid фиксируется под вьюпорт — внутренние скроллы колонок работают как раньше -->
         <ScrollViewer x:Name="RootScroller" Grid.Row="2" VerticalScrollBarVisibility="Disabled"
                       HorizontalScrollBarVisibility="Disabled" ScrollChanged="RootScroller_ScrollChanged">
-        <Grid x:Name="ContentGrid" MaxWidth="1780" HorizontalAlignment="Center" Margin="36,0,36,12">
+        <!-- ВАЖНО: Stretch (а не Center) — при Center Grid получал ширину по желанию контента,
+             star-веса колонок игнорировались, и после отпускания разделителя колонки
+             перескакивали. Stretch + MaxWidth=1780 даёт фиксированную ширину (до 1780)
+             и центрируется; star-веса работают и переживают рестарт. -->
+        <Grid x:Name="ContentGrid" MaxWidth="1780" HorizontalAlignment="Stretch" Margin="36,0,36,12">
+            <!-- Wide: контент/разделитель-10/контент/разделитель-10/контент (ширины колонок — из
+                 конфига, меняются тягой разделителей); Narrow: одна колонка, разделители скрыты -->
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="1.25*"/>
+                <ColumnDefinition Width="10"/>
                 <ColumnDefinition Width="1*"/>
+                <ColumnDefinition Width="10"/>
                 <ColumnDefinition Width="1*"/>
             </Grid.ColumnDefinitions>
 
             <!-- ============ КОЛОНКА 1: конфиг + приложения ============ -->
             <ScrollViewer x:Name="Col1Scroller" Grid.Column="0" VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="Col1Panel" Margin="0,0,36,0">
+            <StackPanel x:Name="Col1Panel" Margin="0,0,26,0">
                     <Grid Margin="0,0,0,14">
                         <StackPanel Orientation="Horizontal">
                             <Rectangle Width="26" Height="3" Fill="{DynamicResource AccentBrush}"
@@ -697,7 +705,7 @@
             </ScrollViewer>
 
             <!-- ============ КОЛОНКА 2: проекты, рамка — до нижней границы ============ -->
-            <Grid x:Name="Col2Wrap" Grid.Column="1" Margin="0,0,36,0">
+            <Grid x:Name="Col2Wrap" Grid.Column="2" Margin="0,0,26,0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
@@ -879,7 +887,7 @@
             </Grid>
 
             <!-- ============ КОЛОНКА 3: профили + recent + роли ============ -->
-            <ScrollViewer x:Name="Col3Scroller" Grid.Column="2" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer x:Name="Col3Scroller" Grid.Column="4" VerticalScrollBarVisibility="Auto">
             <StackPanel>
                 <!-- аккордеон-заголовки компакт-режима (Narrow); в Wide скрыты -->
                 <controls:AccordionHeader x:Name="AccProfiles" Click="AccProfiles_Click"/>
@@ -1030,6 +1038,31 @@
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>
+
+            <!-- Разделители колонок (только Wide): тяга меняет ширину соседних колонок,
+                 двойной клик — сброс к дефолту 1.25 : 1 : 1. В Narrow скрыты. -->
+            <Border x:Name="ColResize1" Grid.Column="1" Width="10" Background="Transparent"
+                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Cursor="SizeWE"
+                    ToolTip="Drag to resize columns · double-click to reset"
+                    MouseEnter="ColResize_MouseEnter" MouseLeave="ColResize_MouseLeave"
+                    PreviewMouseLeftButtonDown="ColResize_MouseDown"
+                    MouseMove="ColResize_MouseMove"
+                    MouseLeftButtonUp="ColResize_MouseUp"
+                    LostMouseCapture="ColResize_LostCapture">
+                <Border x:Name="ColResize1Line" Width="2" CornerRadius="1" Margin="0,8,0,8"
+                        HorizontalAlignment="Center" Background="{DynamicResource BorderBrush}" Opacity="0.45"/>
+            </Border>
+            <Border x:Name="ColResize2" Grid.Column="3" Width="10" Background="Transparent"
+                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Cursor="SizeWE"
+                    ToolTip="Drag to resize columns · double-click to reset"
+                    MouseEnter="ColResize_MouseEnter" MouseLeave="ColResize_MouseLeave"
+                    PreviewMouseLeftButtonDown="ColResize_MouseDown"
+                    MouseMove="ColResize_MouseMove"
+                    MouseLeftButtonUp="ColResize_MouseUp"
+                    LostMouseCapture="ColResize_LostCapture">
+                <Border x:Name="ColResize2Line" Width="2" CornerRadius="1" Margin="0,8,0,8"
+                        HorizontalAlignment="Center" Background="{DynamicResource BorderBrush}" Opacity="0.45"/>
+            </Border>
         </Grid>
         </ScrollViewer>
 

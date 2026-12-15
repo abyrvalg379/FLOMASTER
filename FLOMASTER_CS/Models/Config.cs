@@ -184,6 +184,10 @@ namespace FLOMASTER.Models
         /// <summary>Адаптивная раскладка колонок дашборда (false — всегда 3 колонки).</summary>
         public bool AdaptiveLayoutEnabled { get; set; } = true;
 
+        /// <summary>Относительные ширины колонок wide-дашборда (3 star-веса; дефолт 1.25 : 1 : 1).
+        /// Меняются перетаскиванием разделителей колонок; нормализуются при загрузке.</summary>
+        public List<double> DashboardColumnWeights { get; set; } = new() { 1.25, 1.0, 1.0 };
+
         /// <summary>Версия, которую юзер решил пропустить («v2.7.0»): баннер на неё не реагирует.</summary>
         public string SkipVersion { get; set; } = "";
 

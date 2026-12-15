@@ -392,5 +392,32 @@ namespace FLOMASTER.Tests
 
             Assert.Null(loaded.Presets[0].RoleOverrides);
         }
+
+        [Fact]
+        public void DashboardColumnWeights_RoundTripCustomValues()
+        {
+            var config = new Config { DashboardColumnWeights = new() { 1.75, 0.9, 0.6 } };
+            new ConfigManager(_dir).Save(config);
+
+            var loaded = new ConfigManager(_dir).Load();
+
+            Assert.Equal(3, loaded.DashboardColumnWeights.Count);
+            Assert.Equal(1.75, loaded.DashboardColumnWeights[0]);
+            Assert.Equal(0.9, loaded.DashboardColumnWeights[1]);
+            Assert.Equal(0.6, loaded.DashboardColumnWeights[2]);
+        }
+
+        [Theory]
+        [InlineData("{\"theme\":\"blender\",\"dashboardColumnWeights\":[1.0,-2.0,0.0]}")]
+        [InlineData("{\"theme\":\"blender\",\"dashboardColumnWeights\":[1.0,2.0]}")]
+        [InlineData("{\"theme\":\"blender\",\"dashboardColumnWeights\":null}")]
+        public void DashboardColumnWeights_InvalidOrMissing_NormalizedToDefault(string json)
+        {
+            File.WriteAllText(ConfigPath, json);
+
+            var loaded = new ConfigManager(_dir).Load();
+
+            Assert.Equal(new[] { 1.25, 1.0, 1.0 }, loaded.DashboardColumnWeights);
+        }
     }
 }

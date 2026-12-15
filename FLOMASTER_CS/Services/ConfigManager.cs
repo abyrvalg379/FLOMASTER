@@ -144,8 +144,9 @@ namespace FLOMASTER.Services
                 // десериализатор может принести явный null — нормализуем до пустой мапы
                 config.ProjectRootOcio ??= new();
                 config.ProjectRootEnv ??= new();
+                config.DashboardColumnWeights ??= new() { 1.25, 1.0, 1.0 };
 
-                if (NormalizePaths(config) | NormalizeNames(config) | EnsureBlenderRoleDefaults(config)) Save(config); // починенные пути/имена/роли персистятся
+                if (NormalizeColumnWeights(config) | NormalizePaths(config) | NormalizeNames(config) | EnsureBlenderRoleDefaults(config)) Save(config); // починенные пути/имена/роли/веса колонок персистятся
                 Logger.Log("Config", $"Loaded: {config.Presets.Count} presets, theme={config.Theme}", "info");
                 return config;
             }catch (JsonException ex)
@@ -216,6 +217,9 @@ namespace FLOMASTER.Services
                     if (recovered != null)
                     {
                         recovered.ProjectRootOcio ??= new();
+                        recovered.ProjectRootEnv ??= new();
+                        recovered.DashboardColumnWeights ??= new() { 1.25, 1.0, 1.0 };
+                        NormalizeColumnWeights(recovered);
                         Logger.Log("Config", $"Config recovered from backup: {BackupPath}", "warn");
                         Heal(recovered);
                         return recovered;
@@ -230,6 +234,24 @@ namespace FLOMASTER.Services
             var config = GetDefault();
             Heal(config);
             return config;
+        }
+
+        /// <summary>Веса колонок wide-дашборда: ровно 3 конечных положительных числа, иначе дефолт
+        /// 1.25 : 1 : 1. Возвращает true, если конфиг был поправлен (нужен Save).</summary>
+        public static bool NormalizeColumnWeights(Config config)
+        {
+            var w = config.DashboardColumnWeights;
+            bool ok = w != null && w.Count == 3;
+            if (ok)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    if (double.IsNaN(w[i]) || double.IsInfinity(w[i]) || w[i] <= 0.05) { ok = false; break; }
+                }
+            }
+            if (ok) return false;
+            config.DashboardColumnWeights = new List<double> { 1.25, 1.0, 1.0 };
+            return true;
         }
 
         /// <summary>Перезапись битого файла вылеченным конфигом, без ротации .bak.</summary>

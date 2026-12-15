@@ -152,44 +152,36 @@ namespace FLOMASTER
             _dragLayoutTimer.Start();
         }
 
-        // Переход ⇱/⇩: контент готов ДО прыжка (мгновенный путь) либо РАСТЯГИВАЕТСЯ вслед за рамкой
-        // (проба v3 — StartStretchForm ниже). На время перехода «пружины» геометрии гаснут
-        // (_inFormSwitch): snap к монитору и StateChanged не должны переписывать bounds ПОСЛЕ
-        // программной записи — окно «прилипало» к краю экрана вторым положением. Кроссфейд-снимок
-        // и гашение UI откачены («окошко, прилипшее к экрану» / пустые кадры) — не возвращать.
+        // Переход ⇱/⇩: на время перехода «пружины» геометрии гаснут (_inFormSwitch):
+        // snap к монитору и StateChanged не должны переписывать bounds ПОСЛЕ программной
+        // записи — окно «прилипало» к краю экрана вторым положением.
         private bool _inFormSwitch;
         private string? _layoutModeOverride; // фикс режима контента на время перехода (expand — сразу wide)
 
-        // ПРОБА v3 ⇱/⇩: плавное РАСТЯГИВАНИЕ (замена слайда AnimateWindow — тот был выездом,
-        // не растягиванием). Геометрия окна едет покадрово одним атомарным SetWindowPos
-        // (интерполяция rect по ease-out); контент НЕ масштабируется («гигантские значки» от
-        // резинового трансформа юзером отвергнуты) — он ПЕРЕКЛАДЫВАЕТСЯ как при обычном
-        // ресайзе: иконки своего размера, едут только слоты. На тике — лишь дешёвый core-layout
-        // (замер: 0.3мс); тяжёлый ApplyDashboardLayout — только на пересечении порога wide/narrow
-        // (структура всегда соответствует текущей ширине) и в финале. Слоты AnimatedWrapPanel
-        // прижаты (PauseAnimations) — «дрожание иконок» (перезапуск слайдов на каждом arrange)
-        // исключено. Финал — один рефлоу под целевым rect.
-        // РЫВКИ (заход 2, юзер: «разжимается рывками, рывки плиток»): тяжёлый кадр посреди
-        // полёта (перестройка на пороге + разворот секций аккордеона разом) тянул таймер через
-        // себя — интерполяция перескакивала кадры. Лечение: (1) кламп шага времени — тяжёлый
-        // кадр = пауза, не прыжок; (2) секции раскрыты ДО движения (снимок свёртки юзера
-        // возвращается на схлопывании); (3) перенос чипов поиска гасится на время полёта.
-        // Сжатие рывков не давало: там перестройка в медленной фазе и контент только теряется.
-        // ПОЛЁТ ⇱/⇩ (заход 6 — по предложению юзера: «пусть плитки исчезают до остановки
-        // расширения и появляются в момент остановки»): контент на время движения СКРЫТ
-        // (Opacity=0, кроме CaptionRow) — пустая панель не может дрожать, артефакты ресайза/
-        // DWM на пустом фоне не видны; плитки появляются ОДНИМ кадром в момент остановки.
-        // Скрытый контент готовится сразу финальным (_layoutModeOverride на весь полёт).
-        // Движение ПОКАДРОВО равномерное: фикс-шаг на кадр (не чаще ~60/с) — неровные кадры
-        // не рвут шаг. Заходы 1-5 (масштаб, живая перекладка, заморозка с обнажением) —
-        // все тряслись; гашение UI здесь ОСОЗНАННЫЙ дизайн юзера (урок «не гасить UI»
-        // относился к лечению мигания, не к этому).
-        private const int StretchSteps = 14; // ≈230мс при 60fps: пустая панель — можно быстрее
+        // Раскрытие/сворачивание ⇱/⇩ v4: живой контент + движущаяся прорезь окна.
+        // Прежние заходы (масштаб, живой рефлоу, снапшоты, пустая полупрозрачная панель-призрак)
+        // отвергнуты. Окно на время полёта стоит на ФИНАЛЬНОМ rect, поэтому поверхность не
+        // перекомпозится и layout не дрожит: двигается только регион окна (SetWindowRgn), а
+        // контент остаётся живым и чётким. Смена формы — короткий crossfade:
+        //   expand:   компакт гаснет → окно прыгает на work area (скрытая подготовка wide-раскладки) →
+        //             регион растёт от компакт-rect до полного, контент проявляется по ходу;
+        //   collapse: регион сжимается к компакту, контент гаснет → окно на компакт, узкая
+        //             раскладка → контент быстро проявляется.
+        // Невложенная геометрия (окно сдвинуто/другой монитор) — мгновенный путь.
+        private const double ExpandFadeOutMs = 90;
+        private const double ExpandRevealMs = 340;
+        private const double CollapseShrinkMs = 300;
+        private const double CollapseFadeInMs = 110;
+
+        private enum FormSwitchPhase { None, ExpandFadeOut, ExpandReveal, CollapseShrink, CollapseFadeIn }
+        private FormSwitchPhase _formPhase;
+        private long _formPhaseStartTicks;
+        private double _formPhaseMs;
+        private double _contentOpacity = 1.0;
+        private bool _formLayingOut; // разрешить ApplyDashboardLayout во время скрытой подготовки
         private bool _stretchActive;
         private Rect _stretchSrc;
         private Rect _stretchDst;
-        private long _stretchLastTicks;
-        private int _stretchStep;
         private IntPtr _stretchHandle;
         private double _stretchK = 1.0;
         private (bool Projects, bool Profiles, bool Recent, bool Roles)? _accSnapshot;
@@ -357,11 +349,10 @@ namespace FLOMASTER
             {
                 var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
                 System.Windows.Interop.HwndSource.FromHwnd(hwnd)?.AddHook(WndProc);
-                // Win11: DWM скругляет углы ЛЮБОГО top-level окна, включая безрамочное; при
-                // живом ресайзе кроп по радиусу перерисовывается кадрами — край «дышит»,
-                // плитки у него трясутся. Гасим скругление окна (не путать со скруглениями UI).
-                int corner = 1; // DWMWCP_DONOTROUND
-                try { DwmSetWindowAttribute(hwnd, 33, ref corner, sizeof(int)); } catch { }
+                // Win11: DWM скругляет углы ЛЮБОГО top-level окна, включая безрамочное.
+                // Компакт в покое — ROUND; дашборд, ресайз и анимация — DONOTROUND (иначе
+                // кроп по радиусу «дышит» кадрами и трясёт плитки — грабля 07.12).
+                RefreshWindowCorners();
             };
             LocationChanged += (_, _) => { SnapToMonitorIfChanged(); ScheduleCompactSave(); };
             StateChanged += (_, _) =>
@@ -371,6 +362,7 @@ namespace FLOMASTER
                 Raise(nameof(FormSwitchTooltip));
                 // maximize/minimize на лету убивает растягивание — не воюем с системным состоянием
                 if (_stretchActive && WindowState != WindowState.Normal) CancelStretch();
+                RefreshWindowCorners();
                 if (_boundsLock || _inFormSwitch) return;
                 // maximize — системная, не форма; его rect не канон компакта (сейвы — только Normal),
                 // restore — назад в форму по сохранённым bounds
@@ -543,7 +535,7 @@ namespace FLOMASTER
         /// Высота Grid и капы зависят от фактического размера — обновляются каждый вызов.</summary>
         private void ApplyDashboardLayout()
         {
-            if (_stretchActive) return; // полёт: контент скрыт и готов — рефлоу только в финале
+            if (_stretchActive && !_formLayingOut) return; // полёт: скрытая подготовка — только явный вызов
             // _layoutModeOverride — переход ⇱/⇩: режим фиксируется на время анимации
             // (expand — сразу wide), иначе ComputeLayoutMode переключил бы его посреди движения
             var mode = _layoutModeOverride
@@ -569,7 +561,7 @@ namespace FLOMASTER
                 : RootScroller.ActualHeight;
             // поля колонок: в narrow у Projects не должно быть своего правого отступа —
             // иначе её заголовки уходят вправо от общего края Config-чипа/плиток/Recent
-            Col2Wrap.Margin = narrow ? new Thickness(0) : new Thickness(0, 0, 36, 0);
+            Col2Wrap.Margin = narrow ? new Thickness(0) : new Thickness(0, 0, 26, 0);
 
             // единая кромка компакт-режима: шапка, поиск, контент и статус-бар — одной ширины
             // с общими полями; в wide всё живёт своими историческими отступами
@@ -602,7 +594,7 @@ namespace FLOMASTER
                 // по контенту, MaxWidth=720 не срабатывал) — возвращаем именно его
                 SearchHost.MinWidth = 420;
                 StatusBarCtl.HorizontalInset = 20;
-                Col1Panel.Margin = new Thickness(0, 0, 36, 0);
+                Col1Panel.Margin = new Thickness(0, 0, 26, 0); // 26 + колонка-разделитель 10 = прежний зазор 36
                 OcioConfigChip.Margin = new Thickness(0, 0, 10, 10);
                 AppsList.Margin = new Thickness(0);
             }
@@ -647,6 +639,7 @@ namespace FLOMASTER
 
         private void ApplyLayoutStructure(string mode)
         {
+            if (_colDragging) EndColumnDrag(commit: true); // структура пересобирается — тягу завершаем
             ContentGrid.ColumnDefinitions.Clear();
             ContentGrid.RowDefinitions.Clear();
             // плитки приложений: narrow — строгая сетка 2 в ряд (якорь режима), wide — wrap с драгом;
@@ -662,17 +655,28 @@ namespace FLOMASTER
                 Place(Col1Scroller, 0, 0, 1);
                 Place(Col2Wrap, 0, 1, 1);
                 Place(Col3Scroller, 0, 2, 1);
+                Place(ColResize1, 0, 0, 1);
+                Place(ColResize2, 0, 0, 1);
+                ColResize1.Visibility = Visibility.Collapsed; // разделители — только в wide
+                ColResize2.Visibility = Visibility.Collapsed;
             }
             else
             {
-                // wide: текущий вид — 3 колонки
-                ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.25, GridUnitType.Star) });
-                ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                // wide: 3 колонки контента + 2 тянущихся разделителя (ширины — из конфига)
+                var w = _vm.DashboardColumnWeights;
+                ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w[0], GridUnitType.Star) });
+                ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ColGripWidth) });
+                ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w[1], GridUnitType.Star) });
+                ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ColGripWidth) });
+                ContentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w[2], GridUnitType.Star) });
                 ContentGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
                 Place(Col1Scroller, 0, 0, 1);
-                Place(Col2Wrap, 1, 0, 1);
-                Place(Col3Scroller, 2, 0, 1);
+                Place(Col2Wrap, 2, 0, 1);
+                Place(Col3Scroller, 4, 0, 1);
+                Place(ColResize1, 1, 0, 1);
+                Place(ColResize2, 3, 0, 1);
+                ColResize1.Visibility = Visibility.Visible;
+                ColResize2.Visibility = Visibility.Visible;
             }
         }
 
@@ -681,6 +685,131 @@ namespace FLOMASTER
             Grid.SetColumn(el, column);
             Grid.SetRow(el, row);
             Grid.SetColumnSpan(el, columnSpan);
+        }
+
+        // ---- Ширины колонок wide-дашборда: тяга разделителей, двойной клик — сброс ----
+
+        private const double ColGripWidth = 10;
+        private const double MinColumnWidth = 220;
+        private bool _colDragging;
+        private int _colDragGrip; // 0 — между колонками 1/2, 1 — между 2/3
+        private double _colDragStartX;
+        private double _colDragStart0, _colDragStart1, _colDragStart2;
+        private double _colDragCur0, _colDragCur1, _colDragCur2;
+
+        private static void SetGripLine(Border grip, string brushKey, double opacity)
+        {
+            if (grip.Child is not Border line) return;
+            line.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, brushKey);
+            line.Opacity = opacity;
+        }
+
+        private void ColResize_MouseEnter(object sender, MouseEventArgs e)
+        {
+            if (_colDragging || sender is not Border g) return;
+            SetGripLine(g, "AccentBrush", 0.9);
+        }
+
+        private void ColResize_MouseLeave(object sender, MouseEventArgs e)
+        {
+            if (_colDragging || sender is not Border g) return;
+            SetGripLine(g, "BorderBrush", 0.45);
+        }
+
+        private void ColResize_MouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is not Border grip || e.ChangedButton != MouseButton.Left) return;
+            if (_layoutMode != "wide" || _stretchActive || _inFormSwitch || _inSizeMove) return;
+            if (ContentGrid.ColumnDefinitions.Count != 5) return;
+            if (e.ClickCount == 2)
+            {
+                ResetColumnWidths(); // двойной клик по разделителю — дефолт 1.25 : 1 : 1
+                e.Handled = true;
+                return;
+            }
+            _colDragging = true;
+            _colDragGrip = ReferenceEquals(grip, ColResize1) ? 0 : 1;
+            _colDragStartX = e.GetPosition(ContentGrid).X;
+            _colDragStart0 = ContentGrid.ColumnDefinitions[0].ActualWidth;
+            _colDragStart1 = ContentGrid.ColumnDefinitions[2].ActualWidth;
+            _colDragStart2 = ContentGrid.ColumnDefinitions[4].ActualWidth;
+            _colDragCur0 = _colDragStart0;
+            _colDragCur1 = _colDragStart1;
+            _colDragCur2 = _colDragStart2;
+            grip.CaptureMouse();
+            Mouse.OverrideCursor = Cursors.SizeWE;
+            SetGripLine(grip, "AccentBrush", 1.0);
+            e.Handled = true;
+        }
+
+        private void ColResize_MouseMove(object sender, MouseEventArgs e)
+        {
+            if (!_colDragging) return;
+            double dx = e.GetPosition(ContentGrid).X - _colDragStartX;
+            double a = _colDragGrip == 0 ? _colDragStart0 : _colDragStart1;
+            double b = _colDragGrip == 0 ? _colDragStart1 : _colDragStart2;
+            double pair = a + b;
+            if (pair < 2 * MinColumnWidth) return; // слишком узкая пара — тягу игнорируем
+            double newA = Math.Clamp(a + dx, MinColumnWidth, pair - MinColumnWidth);
+            double newB = pair - newA;
+            if (_colDragGrip == 0) { _colDragCur0 = newA; _colDragCur1 = newB; }
+            else { _colDragCur1 = newA; _colDragCur2 = newB; }
+            // пиксели на время тяги — колонки точно следуют за курсором; на отпускании — star из весов
+            ContentGrid.ColumnDefinitions[0].Width = new GridLength(_colDragCur0, GridUnitType.Pixel);
+            ContentGrid.ColumnDefinitions[2].Width = new GridLength(_colDragCur1, GridUnitType.Pixel);
+            ContentGrid.ColumnDefinitions[4].Width = new GridLength(_colDragCur2, GridUnitType.Pixel);
+            e.Handled = true;
+        }
+
+        private void ColResize_MouseUp(object sender, MouseButtonEventArgs e)
+        {
+            if (!_colDragging) return;
+            EndColumnDrag(commit: true);
+            e.Handled = true;
+        }
+
+        private void ColResize_LostCapture(object sender, MouseEventArgs e)
+        {
+            if (!_colDragging) return;
+            EndColumnDrag(commit: true);
+        }
+
+        private void EndColumnDrag(bool commit)
+        {
+            if (!_colDragging) return;
+            _colDragging = false;
+            Mouse.OverrideCursor = null;
+            if (Mouse.Captured is UIElement cap) cap.ReleaseMouseCapture();
+            SetGripLine(ColResize1, ColResize1.IsMouseOver ? "AccentBrush" : "BorderBrush",
+                ColResize1.IsMouseOver ? 0.9 : 0.45);
+            SetGripLine(ColResize2, ColResize2.IsMouseOver ? "AccentBrush" : "BorderBrush",
+                ColResize2.IsMouseOver ? 0.9 : 0.45);
+            if (!commit) return;
+            double total = _colDragCur0 + _colDragCur1 + _colDragCur2;
+            if (total <= 0) return;
+            bool moved = Math.Abs(_colDragCur0 - _colDragStart0) >= 0.01
+                || Math.Abs(_colDragCur1 - _colDragStart1) >= 0.01
+                || Math.Abs(_colDragCur2 - _colDragStart2) >= 0.01;
+            if (moved)
+            {
+                _vm.SaveDashboardColumnWeights(_colDragCur0, _colDragCur1, _colDragCur2);
+            }
+            ApplyColumnWeightsFromConfig();
+        }
+
+        private void ResetColumnWidths()
+        {
+            _vm.SaveDashboardColumnWeights(1.25, 1.0, 1.0);
+            ApplyColumnWeightsFromConfig();
+        }
+
+        private void ApplyColumnWeightsFromConfig()
+        {
+            if (_layoutMode != "wide" || ContentGrid.ColumnDefinitions.Count != 5) return;
+            var w = _vm.DashboardColumnWeights;
+            ContentGrid.ColumnDefinitions[0].Width = new GridLength(w[0], GridUnitType.Star);
+            ContentGrid.ColumnDefinitions[2].Width = new GridLength(w[1], GridUnitType.Star);
+            ContentGrid.ColumnDefinitions[4].Width = new GridLength(w[2], GridUnitType.Star);
         }
 
         /// <summary>Марджин контента compact-режима: правый = pad − резерв страничного скроллбара.
@@ -700,7 +829,7 @@ namespace FLOMASTER
         private void RootScroller_ScrollChanged(object sender, ScrollChangedEventArgs e)
         {
             if (_layoutMode != "narrow") return;
-            if (_inSizeMove || _boundsLock || _stretchActive) return; // тяга/запись/растягивание — кромку не трогаем
+            if (_inSizeMove || _boundsLock || (_stretchActive && !_formLayingOut)) return; // тяга/запись/растягивание — кромку не трогаем
 
             var m = CompactContentMargin(24);
             if (Math.Abs(ContentGrid.Margin.Right - m.Right) > 0.25) ContentGrid.Margin = m;
@@ -713,7 +842,7 @@ namespace FLOMASTER
         /// Зовётся при раскладке и после ребилда чипов.</summary>
         private void UpdateSearchRowLayout()
         {
-            if (_inSizeMove || _stretchActive) return; // тяга/растягивание: без перекидываний через
+            if (_inSizeMove || (_stretchActive && !_formLayingOut)) return; // тяга/растягивание: без перекидываний через
                                      // порог — иначе правая колонка (чипы) «флопает» туда-сюда;
                                      // финальный проход на выходе расставит
             RunningList.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -1095,6 +1224,24 @@ namespace FLOMASTER
         [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
+        // DWMWA_WINDOW_CORNER_PREFERENCE (33): 1=DONOTROUND, 2=ROUND. На Win10 атрибут не
+        // поддерживается — вызов тихо игнорируется, углы остаются прямыми (фолбэк).
+        private void SetWindowCorner(int pref)
+        {
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            try { DwmSetWindowAttribute(hwnd, 33, ref pref, sizeof(int)); } catch { }
+        }
+
+        /// <summary>Скругление углов только у компакта в покое: дашборд (рабочая область),
+        /// ручной ресайз и полёт формы — DONOTROUND, чтобы DWM-кроп не «дышал» на кадрах.</summary>
+        private void RefreshWindowCorners()
+        {
+            bool round = _compact && WindowState == WindowState.Normal
+                && !_inFormSwitch && !_stretchActive && !_edgeDrag;
+            SetWindowCorner(round ? 2 : 1);
+        }
+
         /// <summary>Дефолт компакта: полоса у правого края рабочей области (ширина — параметр,
         /// дефолт 420). Через него же налету едут Compact margins.</summary>
         private void ApplyCompactBounds(double? width = null)
@@ -1182,12 +1329,13 @@ namespace FLOMASTER
             Raise(nameof(FormSwitchIcon));
             Raise(nameof(FormSwitchTooltip));
             _ui?.OnOverlayFormChanged(true);
+            RefreshWindowCorners();
         }
 
         private void SetCompact(bool compact)
         {
             if (_compact == compact) return;
-            if (_stretchActive) CompleteStretchNow(); // предыдущий переход достраиваем мгновенно
+            if (_stretchActive) CompleteFormAnimNow(); // предыдущий переход достраиваем мгновенно
             if (_compact) TrySaveCompactBounds(); // expand: СНАЧАЛА сохранить текущие компактные bounds
             _compact = compact;
             WindowState = WindowState.Normal; // форма живёт в Normal; maximize — системная, не форма
@@ -1197,39 +1345,38 @@ namespace FLOMASTER
             Raise(nameof(FormSwitchTooltip));
             _ui?.OnOverlayFormChanged(_compact);
 
+            // expand: запомнить свёртку секций аккордеона (вернём на схлопывании); сам layout
+            // не трогаем до фаз, где контент уже невидим — иначе компакт мигнёт пересборкой
+            if (!_compact) _accSnapshot = (_accProjects, _accProfiles, _accRecent, _accRoles);
+
             // «Пружины» (snap к монитору, StateChanged) гаснут на весь переход: их перезаписи
             // bounds прилипали к краю экрана ВТОРЫМ положением («окошко, прилипшее к экрану»).
             _inFormSwitch = true;
             AnimatedWrapPanel.PauseAnimations = true;
             if (_vm.AnimationEnabled && IsLoaded)
             {
-                // проба v3: геометрия едет плавно, контент перекладывается как при обычном
-                // ресайзе (иконки своего размера — без масштаба; детали — StartStretchForm)
-                if (!_compact)
-                {
-                    // секции аккордеона раскрыть ДО движения: их разворот посреди полёта —
-                    // тяжёлый кадр «рывком»; свёртку юзера вернём на схлопывании
-                    _accSnapshot = (_accProjects, _accProfiles, _accRecent, _accRoles);
-                    _accProjects = _accProfiles = _accRecent = _accRoles = true;
-                    ApplyAccordion();
-                }
-                else if (_accSnapshot is { } snap)
-                {
-                    (_accProjects, _accProfiles, _accRecent, _accRoles) = snap;
-                    _accSnapshot = null;
-                    ApplyAccordion(); // в wide не видно — ляжет в narrow на пороге
-                }
-                StartStretchForm(_compact ? CompactTargetRect() : WorkingAreaDip());
+                StartFormAnimation(_compact ? CompactTargetRect() : WorkingAreaDip());
             }
             else
             {
                 // мгновенный путь: контент готов ДО смены геометрии (режим фиксирован),
                 // геометрия прыгает одним атомарным кадром — после прыжка мутаций дерева нет
+                if (_compact) RestoreAccordionSnapshot();
                 _layoutModeOverride = _compact ? "narrow" : "wide";
                 ApplyDashboardLayout(); // структура контента — ДО смены геометрии
                 ApplyFormBounds();
                 _layoutModeOverride = null;
                 FinishFormSwitch();
+            }
+        }
+
+        /// <summary>Вернуть свёртку секций аккордеона, запомненную перед раскрытием (в narrow).</summary>
+        private void RestoreAccordionSnapshot()
+        {
+            if (_accSnapshot is { } snap)
+            {
+                (_accProjects, _accProfiles, _accRecent, _accRoles) = snap;
+                _accSnapshot = null;
             }
         }
 
@@ -1247,6 +1394,7 @@ namespace FLOMASTER
                 if (seq != _formSwitchSeq) return; // уже идёт следующий переход — гейты снимет он
                 AnimatedWrapPanel.PauseAnimations = false;
                 _inFormSwitch = false;
+                RefreshWindowCorners(); // компакт в покое — скруглён, дашборд — прямые
                 if (_compact) ScheduleCompactSave(); // сейв — после снятия гейта (иначе не пройдёт)
             }), System.Windows.Threading.DispatcherPriority.Background);
             // topmost по форме: компакт наследует «Always on top», дашборд — «Dashboard on top»
@@ -1255,44 +1403,196 @@ namespace FLOMASTER
             ApplyDashboardLayout();
         }
 
-        // ---- Проба v3: плавное растягивание ⇱/⇩ ----
+        // ---- Переход формы ⇱/⇩ v4: живой контент + анимированный регион ----
 
-        /// <summary>Старт полёта формы. Окно СРАЗУ ставится на финальный rect, а видимая
-        /// область анимируется РЕГИОНОМ (SetWindowRgn): rect окна в полёте не меняется,
-        /// поверхность не перекомпозитится — «правый край» не трясётся (артефакт был
-        /// в отставании старой поверхности от бегущей рамки). UI скрыт, фон полупрозрачный.</summary>
-        private void StartStretchForm(Rect dst)
+        private static bool BadRect(Rect r) => r.Width < 2 || r.Height < 2
+            || double.IsNaN(r.X) || double.IsNaN(r.Y)
+            || double.IsNaN(r.Width) || double.IsNaN(r.Height)
+            || double.IsInfinity(r.Width) || double.IsInfinity(r.Height);
+
+        private static bool RectContains(Rect outer, Rect inner)
+        {
+            const double tol = 0.75;
+            return inner.X >= outer.X - tol && inner.Y >= outer.Y - tol
+                && inner.Right <= outer.Right + tol && inner.Bottom <= outer.Bottom + tol;
+        }
+
+        /// <summary>Старт перехода формы к целевому rect dst. Геометрия обязана быть вложенной
+        /// (expand: компакт внутри work area; collapse: компакт внутри текущего окна), иначе —
+        /// мгновенный прыжок без анимации.</summary>
+        private void StartFormAnimation(Rect dst)
         {
             var src = new Rect(Left, Top, Width, Height);
-            if (BadRect(src) || BadRect(dst))
+            bool expanding = !_compact;
+            bool compatible = !BadRect(src) && !BadRect(dst)
+                && RectContains(expanding ? dst : src, expanding ? src : dst);
+            if (!compatible)
             {
-                // нечего анимировать — мгновенный прыжок
+                _layoutModeOverride = _compact ? "narrow" : "wide";
                 SetBoundsRaw(dst);
+                UpdateLayout();
                 FinishFormSwitch();
+                SetContentOpacity(1);
+                RefreshWindowCorners();
                 return;
             }
             _stretchSrc = src;
             _stretchDst = dst;
-            _stretchStep = 0;
-            SetContentHidden(true); // UI скрыт + фон полупрозрачный (Opacity окна)
-            _layoutModeOverride = _compact ? "narrow" : "wide"; // готово к моменту появления
-            SetBoundsRaw(dst); // rect — сразу финальный; дальше едет только регион
+            _stretchHandle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
             var ps = System.Windows.PresentationSource.FromVisual(this);
             _stretchK = ps?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
-            _stretchHandle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
-            StartGhost(src, _stretchDst); // t=0: призрак = исходный rect — визуально ничего не изменилось
-            _stretchLastTicks = Stopwatch.GetTimestamp();
             _stretchActive = true;
-            CompositionTarget.Rendering += OnStretchFrame;
+            SetContentOpacity(1);
+            EnterFormPhase(expanding ? FormSwitchPhase.ExpandFadeOut : FormSwitchPhase.CollapseShrink,
+                expanding ? ExpandFadeOutMs : CollapseShrinkMs);
+            CompositionTarget.Rendering -= OnFormFrame;
+            CompositionTarget.Rendering += OnFormFrame;
+        }
 
-            static bool BadRect(Rect r) => r.Width < 2 || r.Height < 2
-                || double.IsNaN(r.X) || double.IsNaN(r.Y)
-                || double.IsNaN(r.Width) || double.IsNaN(r.Height)
-                || double.IsInfinity(r.Width) || double.IsInfinity(r.Height);
+        private void EnterFormPhase(FormSwitchPhase phase, double ms)
+        {
+            _formPhase = phase;
+            _formPhaseMs = Math.Max(1, ms);
+            _formPhaseStartTicks = Stopwatch.GetTimestamp();
+        }
+
+        private double FormPhaseProgress()
+        {
+            double ms = (Stopwatch.GetTimestamp() - _formPhaseStartTicks) * 1000.0 / Stopwatch.Frequency;
+            return Math.Clamp(ms / _formPhaseMs, 0, 1);
+        }
+
+        /// <summary>Фаза expand после гашения компакта: окно = рабочая область, широкая раскладка
+        /// построена скрыто одним проходом; регион стоит на бывшем компакте и сейчас поедет
+        /// к полному окну. Контент с этого момента НЕ перекладывается.</summary>
+        private void PrepExpandReveal()
+        {
+            SetContentOpacity(0);
+            SetWindowCorner(1); // дальше окно = рабочая область: прямые углы (DONOTROUND)
+            _layoutModeOverride = "wide";
+            SetBoundsRaw(_stretchDst); // окно = рабочая область; контент невидим — прыжка не видно
+            UpdateLayout();
+            _formLayingOut = true;
+            try
+            {
+                ApplyDashboardLayout(); // финальная wide-раскладка — один раз и неподвижно
+                UpdateLayout();
+            }
+            finally { _formLayingOut = false; }
+            ApplyRegionTo(_stretchHandle, _stretchSrc, _stretchDst, _stretchK);
+            EnterFormPhase(FormSwitchPhase.ExpandReveal, ExpandRevealMs);
+        }
+
+        /// <summary>Конец сжатия: окно прыгает на компакт (видимая область та же — шва нет),
+        /// строится узкая раскладка, затем короткое проявление контента.</summary>
+        private void PrepCollapseFadeIn()
+        {
+            SetContentOpacity(0);
+            SetBoundsRaw(_stretchDst); // компакт-rect
+            ClearStretchRegion();
+            SetWindowCorner(2); // окно уже компакт — сразу система скругляет углы (ROUND)
+            RestoreAccordionSnapshot(); // свёртки секций — до narrow-раскладки
+            _layoutModeOverride = "narrow";
+            UpdateLayout();
+            _formLayingOut = true;
+            try
+            {
+                ApplyDashboardLayout();
+                UpdateLayout();
+            }
+            finally { _formLayingOut = false; }
+            EnterFormPhase(FormSwitchPhase.CollapseFadeIn, CollapseFadeInMs);
+        }
+
+        private void OnFormFrame(object? sender, EventArgs e)
+        {
+            if (!_stretchActive) return;
+            double t = FormPhaseProgress();
+            switch (_formPhase)
+            {
+                case FormSwitchPhase.ExpandFadeOut:
+                    SetContentOpacity(1 - SmoothStep(t));
+                    if (t >= 1) PrepExpandReveal();
+                    break;
+
+                case FormSwitchPhase.ExpandReveal:
+                {
+                    double ev = EaseOutCubic(t);
+                    var visible = new Rect(
+                        _stretchSrc.X + (_stretchDst.X - _stretchSrc.X) * ev,
+                        _stretchSrc.Y + (_stretchDst.Y - _stretchSrc.Y) * ev,
+                        _stretchSrc.Width + (_stretchDst.Width - _stretchSrc.Width) * ev,
+                        _stretchSrc.Height + (_stretchDst.Height - _stretchSrc.Height) * ev);
+                    ApplyRegionTo(_stretchHandle, visible, _stretchDst, _stretchK);
+                    // контент проявляется в первой ~65% полёта: панель не пустая и не «бац»
+                    SetContentOpacity(SmoothStep(Math.Clamp((t - 0.02) / 0.63, 0, 1)));
+                    if (t >= 1) CompleteFormAnimNow();
+                    break;
+                }
+
+                case FormSwitchPhase.CollapseShrink:
+                {
+                    double ev = SmoothStep(t);
+                    var visible = new Rect(
+                        _stretchSrc.X + (_stretchDst.X - _stretchSrc.X) * ev,
+                        _stretchSrc.Y + (_stretchDst.Y - _stretchSrc.Y) * ev,
+                        _stretchSrc.Width + (_stretchDst.Width - _stretchSrc.Width) * ev,
+                        _stretchSrc.Height + (_stretchDst.Height - _stretchSrc.Height) * ev);
+                    ApplyRegionTo(_stretchHandle, visible, _stretchSrc, _stretchK);
+                    SetContentOpacity(1 - SmoothStep(Math.Clamp(t / 0.55, 0, 1)));
+                    if (t >= 1) PrepCollapseFadeIn();
+                    break;
+                }
+
+                case FormSwitchPhase.CollapseFadeIn:
+                    SetContentOpacity(SmoothStep(t));
+                    if (t >= 1) CompleteFormAnimNow();
+                    break;
+            }
+        }
+
+        private static double SmoothStep(double t) => t * t * (3 - 2 * t);
+        private static double EaseOutCubic(double t) => 1 - Math.Pow(1 - t, 3);
+
+        /// <summary>Остановка перехода: окно на финальном rect, регион снят, контент виден,
+        /// финальный layout-проход и снятие гейтов — через FinishFormSwitch.</summary>
+        private void CompleteFormAnimNow()
+        {
+            if (!_stretchActive) return;
+            DetachFormAnim();
+            ClearStretchRegion();
+            SetBoundsRaw(_stretchDst);
+            UpdateLayout();
+            FinishFormSwitch();
+            SetContentOpacity(1);
+        }
+
+        /// <summary>Отмена полёта без записи bounds (maximize на лету / закрытие окна).
+        /// Если логически уже компакт, а окно ещё на work area — вернуть его на компакт-rect.</summary>
+        private void CancelStretch()
+        {
+            if (!_stretchActive) return;
+            DetachFormAnim();
+            ClearStretchRegion();
+            if (_compact && WindowState == WindowState.Normal)
+            {
+                SetBoundsRaw(_stretchDst);
+                UpdateLayout();
+            }
+            _layoutModeOverride = null;
+            FinishFormSwitch();
+            SetContentOpacity(1);
+        }
+
+        private void DetachFormAnim()
+        {
+            _stretchActive = false;
+            _formPhase = FormSwitchPhase.None;
+            CompositionTarget.Rendering -= OnFormFrame;
         }
 
         /// <summary>Видимая область = rect из полёта. Несёт призрак (полупрозрачная панель);
-        /// без призрака — фолбэк на само окно (просто без прозрачности).</summary>
+        /// без призрака — фолбэк на само окно. Ручной ресайз за край (edge drag).</summary>
         private void MoveGhostRegion(Rect visible, Rect origin)
         {
             var h = _ghostHwnd != IntPtr.Zero ? _ghostHwnd : _stretchHandle;
@@ -1319,56 +1619,24 @@ namespace FLOMASTER
             _stretchHandle = IntPtr.Zero;
         }
 
-        private void OnStretchFrame(object? sender, EventArgs e)
+        /// <summary>Прозрачность всего контента окна (дети RootGrid) на время перехода: opacity,
+        /// не Visibility — биндинги видимости не трогаем.</summary>
+        private void SetContentOpacity(double opacity)
         {
-            if (!_stretchActive) return;
-            long now = Stopwatch.GetTimestamp();
-            double wallMs = (now - _stretchLastTicks) * 1000.0 / Stopwatch.Frequency;
-            if (wallMs < 15) return; // шаг не чаще ~60/с — движение равномерное ПО КАДРАМ
-            _stretchLastTicks = now;
-            _stretchStep++;
-            double t = Math.Min(1.0, _stretchStep / (double)StretchSteps);
-            MoveGhostRegion(UiHelper.LerpRect(_stretchSrc, _stretchDst, UiHelper.EaseGlide(t)), _stretchDst);
-            if (t >= 1.0) CompleteStretchNow();
+            double v = Math.Clamp(opacity, 0, 1);
+            if (Math.Abs(_contentOpacity - v) < 0.002) return;
+            _contentOpacity = v;
+            foreach (UIElement el in RootGrid.Children) el.Opacity = v;
         }
 
-        /// <summary>Остановка: регион снят (окно уже на финальном rect), финальный layout-проход —
-        /// и плитки ПОЯВЛЯЮТСЯ одним кадром («в момент остановки», спека юзера).</summary>
-        private void CompleteStretchNow()
-        {
-            if (!_stretchActive) return;
-            DetachStretch();
-            StopGhost();
-            ClearStretchRegion();
-            FinishFormSwitch();
-            SetContentHidden(false);
-        }
-
-        /// <summary>Отмена полёта без записи bounds (maximize на лету / закрытие окна).</summary>
-        private void CancelStretch()
-        {
-            if (!_stretchActive) return;
-            DetachStretch();
-            StopGhost();
-            ClearStretchRegion();
-            FinishFormSwitch();
-            SetContentHidden(false);
-        }
-
-        private void DetachStretch()
-        {
-            _stretchActive = false;
-            CompositionTarget.Rendering -= OnStretchFrame;
-        }
-
-        /// <summary>Весь UI скрыт на время движения (полёт ⇱/⇩, ручной ресайз) и появляется
-        /// в момент остановки. Opacity детям — биндинги видимости не трогаем.</summary>
+        /// <summary>Весь UI скрыт на время ручного ресайза (edge drag) и появляется в момент
+        /// отпускания. Opacity детям — биндинги видимости не трогаем.</summary>
         private bool _contentHidden;
         private void SetContentHidden(bool hidden)
         {
             if (_contentHidden == hidden) return;
             _contentHidden = hidden;
-            foreach (UIElement el in RootGrid.Children) el.Opacity = hidden ? 0 : 1;
+            SetContentOpacity(hidden ? 0 : 1);
         }
 
         // ---- Призрак движения: слоёная полупрозрачная панель (фон «стеклянный») ----
@@ -1515,6 +1783,7 @@ namespace FLOMASTER
         private void BeginEdgeDrag(int edges)
         {
             _edgeDrag = true;
+            SetWindowCorner(1); // ручной ресайз: без DWM-кропа (край не «дышит»)
             _edgeDragEdges = edges;
             var ps = System.Windows.PresentationSource.FromVisual(this);
             _stretchK = ps?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
@@ -1561,6 +1830,7 @@ namespace FLOMASTER
             ComputeUpdatePanelLayout();
             ApplyDashboardLayout();
             SetContentHidden(false); // плитки появляются в момент отпускания
+            RefreshWindowCorners(); // компакт в покое — снова скруглён
             ScheduleCompactSave();
         }
 

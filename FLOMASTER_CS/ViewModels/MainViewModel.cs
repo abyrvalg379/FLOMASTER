@@ -618,6 +618,33 @@ namespace FLOMASTER.ViewModels
             set { _config.AdaptiveLayoutEnabled = value; _store.Save(_config); OnPropertyChanged(); }
         }
 
+        /// <summary>Относительные ширины колонок wide-дашборда (3 star-веса, дефолт 1.25 : 1 : 1).</summary>
+        public double[] DashboardColumnWeights
+        {
+            get
+            {
+                var w = _config.DashboardColumnWeights;
+                if (w == null || w.Count != 3) return new[] { 1.25, 1.0, 1.0 };
+                return new[] { w[0], w[1], w[2] };
+            }
+        }
+
+        /// <summary>Сохранить ширины колонок wide-дашборда (перетаскивание разделителей):
+        /// нормализует к сумме 3.25, пишет конфиг и уведомляет подписчиков.</summary>
+        public void SaveDashboardColumnWeights(double a, double b, double c)
+        {
+            if (!(double.IsFinite(a) && double.IsFinite(b) && double.IsFinite(c)) || a <= 0 || b <= 0 || c <= 0) return;
+            double sum = a + b + c;
+            if (sum <= 0) return;
+            const double total = 3.25;
+            _config.DashboardColumnWeights = new List<double>
+            {
+                a * total / sum, b * total / sum, c * total / sum
+            };
+            _store.Save(_config);
+            OnPropertyChanged(nameof(DashboardColumnWeights));
+        }
+
         /// <summary>Масштаб интерфейса (1.0/1.25/1.5): окна применяют LayoutTransform при изменении.</summary>
         public double UiScale
         {
