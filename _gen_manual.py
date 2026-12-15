@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-r'''FLOMASTER - Руководство пользователя (RU + EN). Генератор DOCX. Версия V2.9.3.
+r'''FLOMASTER - Руководство пользователя (RU + EN). Генератор DOCX. Версия V2.9.4.
 
 Хелперы стиля наследуют семейства STUKACH/LAMPOCHKA/TOCHKA,
 акцент - фирменный оранжевый FLOMASTER #E87D0D.
@@ -47,7 +47,7 @@ def _save(doc, out):
 
 def build_ru():
     ds.H1_REGISTRY.clear()
-    doc = ds.new_doc('FLOMASTER', 'Руководство пользователя', 'V2.8  -  WINDOWS 10/11')
+    doc = ds.new_doc('FLOMASTER', 'Руководство пользователя', 'V2.9.4  -  WINDOWS 10/11')
 
     p(doc, 'FLOMASTER - лаунчер для рабочих приложений трёхмерной графики: одна кнопка '
            'запускает Blender, Maya, Houdini, Nuke, DaVinci Resolve, Unreal Engine или '
@@ -198,11 +198,16 @@ def build_ru():
            'Галка Start with dashboard включает запуск лаунчера сразу с дашборда.')
     p(doc, 'Формы ⇱/⇩ (кнопки в правом верхнем углу): ⇱ разворачивает компакт-полосу в дашборд, '
            '⇩ сжимает обратно — кнопка всегда в одной точке, её можно тыкать вслепую. Переход — '
-           'плавное «открытие»: интерфейс на время движения прячется, панель едет полупрозрачной, '
-           'плитки появляются одним кадром в момент остановки; галка Launcher animation '
+           'плавное раскрытие: окно «прорезается» от компакт-полосы к рабочей области, содержимое '
+           'проявляется по ходу движения и остаётся живым и чётким; сворачивание — обратное сжатие. '
+           'В компакт-режиме у окна скруглённые углы (Windows 11). Галка Launcher animation '
            'выключает анимацию (мгновенное переключение). Окно можно тянуть за край и угол мышью: '
            'во время тяги интерфейс прячется, после отпускания раскладка обновляется, размер '
            'запоминается.')
+    p(doc, 'Колонки широкого дашборда можно подогнать под себя: потяните мышью за разделитель '
+           'между колонками — ширину меняют только две соседние колонки, третья остаётся на месте. '
+           'Двойной клик по разделителю сбрасывает раскладку к значениям по умолчанию. Ширины '
+           'запоминаются в настройках и восстанавливаются при следующем запуске.')
 
     h1(doc, '8. Файлы проектов')
     p(doc, 'Перетащите файл проекта на окно лаунчера — файл откроется в правильном приложении с '
@@ -430,7 +435,7 @@ def build_ru():
 
 def build_en():
     ds.H1_REGISTRY.clear()
-    doc = ds.new_doc('FLOMASTER', 'User Guide', 'V2.8  -  WINDOWS 10/11')
+    doc = ds.new_doc('FLOMASTER', 'User Guide', 'V2.9.4  -  WINDOWS 10/11')
 
     p(doc, 'FLOMASTER is a launcher for 3D graphics applications: one button starts Blender, '
            'Maya, Houdini, Nuke, DaVinci Resolve, Unreal Engine or Substance Painter with a '
@@ -581,11 +586,16 @@ def build_en():
            'Start with dashboard toggle makes the launcher open with the fullscreen dashboard.')
     p(doc, 'The forms (the buttons at the top right): expand unfolds the compact strip into '
            'the dashboard, collapse folds it back — the button stays in one spot so you can '
-           'click it blindly. The transition is a smooth "open": the UI hides while moving, '
-           'the panel glides translucent and the tiles snap in one frame at the stop; the '
-           'Launcher animation toggle turns the animation off (instant switch). The window can '
-           'also be dragged by its edges and corners: the UI hides during the drag, the layout '
-           'refreshes at release and the size is remembered.')
+           'click it blindly. The transition is a smooth reveal: the window opens from the '
+           'compact strip to the work area, the live, crisp content fades in along the way; '
+           'collapse folds it back. In compact mode the window gets rounded corners on '
+           'Windows 11. The Launcher animation toggle turns the animation off (instant switch). '
+           'The window can also be dragged by its edges and corners: the UI hides during the '
+           'drag, the layout refreshes at release and the size is remembered.')
+    p(doc, 'Resize the wide dashboard columns to taste: drag the divider between columns — '
+           'only the two adjacent columns change width, the third stays put. Double-click a '
+           'divider to reset the layout to defaults. Column widths are remembered in settings '
+           'and restored on the next launch.')
 
     h1(doc, '8. Project files')
     p(doc, 'Drag a project file onto the launcher window — the file opens in the matching '
