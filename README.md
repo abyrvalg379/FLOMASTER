@@ -33,14 +33,15 @@
 
 ---
 
-## What's New in v2.9.3
+## What's New in v2.9.4
 
-- **Keyboard guard scope fix** — "All launcher apps" now watches exactly the applications configured in the launcher (Blender, Nuke, Substance Painter, ...) plus the classic Houdini/Maya list — not every window on the system
+- **New expand/collapse animation** — the compact strip unfolds into the dashboard through an animated window shape with live, crisp content fading in along the way (no empty translucent panel), and folds back the same way; the compact widget gets rounded corners on Windows 11
+- **Resizable dashboard columns** — drag the dividers between the three wide-dashboard columns: only the two adjacent columns change width; double-click a divider to reset; widths are remembered in settings
 
-Smoke 24/24, unit tests 324.
+Smoke 24/24, unit tests 328.
 
-### [v2.9.2](https://github.com/abyrvalg379/FLOMASTER/releases/tag/v2.9.2) — smooth form transition, edge resize, keyboard guard
-Smooth unfold/collapse of the compact strip (translucent panel glides, tiles snap in at the stop), manual edge resize returns, the expand button stays in one spot, the keyboard guard covers the launcher's applications, projects survive old FLOMASTER versions (legacy recent-files format) plus small fixes (cursor, edge jitter, guard deploy). Smoke 24/24, unit tests 321.
+### [v2.9.3](https://github.com/abyrvalg379/FLOMASTER/releases/tag/v2.9.3) — keyboard guard scope fix
+"All launcher apps" now watches exactly the applications configured in the launcher (Blender, Nuke, Substance Painter, ...) plus the classic Houdini/Maya list — not every window on the system. Smoke 24/24, unit tests 324.
 
 Previous releases: [GitHub Releases](https://github.com/abyrvalg379/FLOMASTER/releases).
 
