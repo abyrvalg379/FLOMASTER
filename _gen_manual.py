@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-r'''FLOMASTER - Руководство пользователя (RU + EN). Генератор DOCX. Версия V2.9.4.
+r'''FLOMASTER - Руководство пользователя (RU + EN). Генератор DOCX. Версия V2.9.8.
 
 Хелперы стиля наследуют семейства STUKACH/LAMPOCHKA/TOCHKA,
 акцент - фирменный оранжевый FLOMASTER #E87D0D.
@@ -9,6 +9,7 @@ r'''FLOMASTER - Руководство пользователя (RU + EN). Ге�
 '''
 
 import json
+from datetime import datetime
 
 import _docstyle as ds
 
@@ -39,6 +40,10 @@ def add_table(doc, rows, widths, sev_col=None):
 def _save(doc, out):
     ds.footer(doc.sections[1], 'FLOMASTER')
     ds.strip_tail(doc)
+    # автор в свойствах файла - не дефолт python-docx
+    cp = doc.core_properties
+    cp.author = cp.last_modified_by = 'Maksim Kovalev'
+    cp.created = cp.modified = datetime.now()
     doc.save(out)
     h1s = [t for t in ds.H1_REGISTRY if t.lower() not in ('содержание', 'contents')]
     json.dump(h1s, open(out.replace('.docx', '.h1.json'), 'w', encoding='utf-8'),
@@ -47,7 +52,7 @@ def _save(doc, out):
 
 def build_ru():
     ds.H1_REGISTRY.clear()
-    doc = ds.new_doc('FLOMASTER', 'Руководство пользователя', 'V2.9.4  -  WINDOWS 10/11')
+    doc = ds.new_doc('FLOMASTER', 'Руководство пользователя', 'V2.9.8  -  WINDOWS 10/11')
 
     p(doc, 'FLOMASTER - лаунчер для рабочих приложений трёхмерной графики: одна кнопка '
            'запускает Blender, Maya, Houdini, Nuke, DaVinci Resolve, Unreal Engine или '
@@ -96,7 +101,7 @@ def build_ru():
         ('Баннер обновления', 'акцентная плашка в шапке обоих окон появляется сразу при обнаружении обновления: прогресс с процентами и кнопка What\'s new'),
         ('Заметки релиза', 'What\'s new раскрывает описание обновления: на широких экранах - отдельная панель в свободной полосе слева (текст в полную высоту, прогресс внутри), на узких - раскрытие внутри баннера; Full notes on GitHub открывает страницу релиза'),
         ('Фоновая загрузка', 'обновление качается целиком (exe + папка ocio) во временную папку'),
-        ('Restart and install', 'кнопка в Settings: один запрос UAC — лаунчер закроется, заменит exe и запустится уже новой версией'),
+        ('Restart and install', 'кнопка в Settings: один запрос UAC — лаунчер закроется, заменит exe и папку ocio с проверкой файлов и запустится уже новой версией'),
         ('Отключение', 'галка Check for updates on start в Settings'),
     ], [5.0, 12.0])
     p(doc, 'Обновляется весь пакет: exe и папка ocio. Настройки, профили и журнал в %APPDATA% '
@@ -106,6 +111,7 @@ def build_ru():
     h2(doc, '2.2 Ручное обновление')
     p(doc, 'Закройте лаунчер (в том числе из трея), замените файлы, запустите заново. Настройки '
            'и журнал живут отдельно от программы и переживают обновление.')
+    p(doc, 'Установка в Program Files: запустите install_flomaster.ps1 из папки релиза (64-битный PowerShell от имени администратора). Скрипт копирует комплект во временную папку, сверяет хэши и только затем подменяет установленную версию; прежняя папка сохраняется рядом как FLOMASTER.backup-<id> — её можно удалить вручную.')
 
     h1(doc, '3. Быстрый старт')
     for b in (
@@ -180,15 +186,15 @@ def build_ru():
         'чип NO OCIO (первый в списке) запускает приложения в их дефолтном колор-менеджменте, без OCIO; можно закрепить в профиле или сделать конфигом по умолчанию;',
         'ПРИЛОЖЕНИЯ: плитки с иконками exe, клик = запуск; ПКМ по плитке — запуск с командой (чистый старт, фоновый рендер и т.д.) и сохранение профиля; плюс и рескан в шапке секции;',
         'ПРОЕКТЫ: чипы корней и файлы проектов, клик открывает файл в правильном приложении; чипы корней перетаскиваются — порядок сохраняется; плюс в шапке открывает встроенный браузер папок для поиска новых проектов, ПКМ по чипу корня убирает её;',
-        'ЗАПУЩЕННЫЕ: чипы живых DCC-инстансов у строки поиска; клик выводит приложение вперёд, ПКМ — фокус и перезапуск;',
+        'ЗАПУЩЕННЫЕ: чипы живых DCC-инстансов у строки поиска (по одному на рабочее окно — фоновые процессы не считаются); клик выводит приложение вперёд, ПКМ — фокус и перезапуск;',
         'ПРОФИЛИ: клик применяет профиль и запускает приложение; «Save current as profile» в шапке секции;',
         'OCIO ROLES: клик по роли выдвигает справа шторку с деревом колорспейсов по семействам и поиском, Reset возвращает значения конфига;',
-        'RECENT FILES: последние файлы, клик переоткрывает; Clear очищает;',
+        'RECENT FILES: последние файлы с меткой доступности (✓ и время — файл на месте, Offline — потерян), клик переоткрывает; Clear очищает список, кнопка рядом проверяет доступность и убирает Offline-записи после подтверждения;',
         'SETTINGS (футер): THEME (тема, конфиг по умолчанию), BEHAVIOUR (глобальный хоткей и его сочетание — кнопка-рекордер, режимы старта и «поверх окон»), MAINTENANCE (рескан, пути сканирования, SYNC, папка-синк, ярлыки, лог);',
         'переключатель в шапке (иконка слева от «свернуть») меняет дашборд и маленькое окно местами — тот же пункт в трее; глобальный хоткей всегда открывает то, что сейчас на экране;',
     ):
         p(doc, b, bullet=True)
-    p(doc, 'Строка поиска фильтрует всё на лету: Enter запускает первое совпадение, стрелки '
+    p(doc, 'Строка поиска фильтрует всё на лету (четверть секунды после нажатия): Enter запускает первое совпадение, стрелки '
            'Up/Down идут по плиткам. Лог вызывается чипом Log и выдвигается шторкой внизу '
            '(последние 200 записей, текст копируется). Шторки - лог, роли и панель обновления - '
            'выезжают плавно; галка Launcher animation возвращает мгновенное появление.')
@@ -255,7 +261,7 @@ def build_ru():
            'указывает конфиг лаунчера автоматически. Переменная окружения не задаётся: '
            'конфиг можно переключать изнутри сессии, собственные NUKE_PATH сохраняются. '
            'Поле пути в Project Settings показывает имя конфига: копия лежит в '
-           '%APPDATA%\\FLOMASTER\\nuke\\configs\\<имя>.ocio (например ACES 1.2.ocio). '
+           '%APPDATA%\\FLOMASTER\\nuke\\<ключ>\\configs\\<имя>.ocio (например ACES 1.2.ocio). '
            'Галка Inject OCIO into Nuke color management (instead of env lock) выключает '
            'внедрение - вернётся прежний режим с переменной OCIO: Nuke сообщит «OCIO '
            'environment variable is set», залочит смену конфига, и режим колор-менеджмента '
@@ -273,6 +279,9 @@ def build_ru():
            'matte_paint на acescg (текстуры в ACEScg приходят в acescg любым способом); '
            'переопределения видны в панели Roles и сбрасываются кнопкой Reset.')
 
+    p(doc, 'Совместимость конфига с приложением. Перед запуском лаунчер сверяет версию формата выбранного конфига с библиотекой OpenColorIO самого приложения (Maya и Nuke — по библиотеке рядом с exe, Houdini 21.0.792 — до OCIO 2.4). Конфиг новее библиотеки даёт предупреждение до старта: по умолчанию запуск отменяется, ответ «Да» запускает один раз с комплектным ACES 1.2 — сохранённые настройки не меняются. Неизвестные сочетания не блокируются. Отключается галкой Check OCIO compatibility before launch.')
+    p(doc, 'Blender хранит рабочее пространство внутри .blend. Если сцена сохранена с другим Working Space, новые float-изображения наследуют его, а не конфиг лаунчера — лаунчер предупреждает об этом в статусе и файл не изменяет.')
+    p(doc, 'Substance 3D Painter: проект в режиме Legacy не переключается на OCIO переменной окружения. При открытии такого .spp с выбранным конфигом Painter спросит, переключить ли проект в OpenColorIO; переключение — только по согласию, каналы пересчитываются, проект не сохраняется автоматически. Галка Offer switching Legacy Painter projects to OCIO отключает предложение.')
     h1(doc, '11. Темы и шапка окна')
     p(doc, 'Семь цветовых схем - по одной на приложение из пайплайна. Тема меняется в Settings '
            'и красит весь интерфейс: кнопки, галочки, скроллбар, выпадающие меню, полосу '
@@ -318,6 +327,8 @@ def build_ru():
         ('NumLock on focus (DCC)', 'NumLock включается при входе в приложение — цифровая навигация работает независимо от состояния клавиатуры'),
         ('All launcher apps (not only Houdini/Maya)', 'сторож раскладки и NumLock действует во всех приложениях лаунчера (Blender, Nuke, Substance Painter и остальные пресеты), а не только в списке Houdini/Maya — хоткеи везде остаются на тех же физических клавишах; выключите, чтобы оставить только Houdini/Maya'),
         ('Preflight checks before opening a file', 'проверка корня проекта, места на диске и файла OCIO перед файловым запуском (⚠ в статусе, не блокирует)'),
+        ('Check OCIO compatibility before launch', 'формат выбранного конфига сверяется с библиотекой OCIO приложения до запуска: несовместимый конфиг → предупреждение, запуск отменяется, разово можно согласиться на комплектный ACES 1.2'),
+        ('Offer switching Legacy Painter projects to OCIO', 'при открытии Legacy-проекта Substance 3D Painter с выбранным конфигом — предложение переключить проект в OpenColorIO (только по согласию, без автосохранения)'),
         ('High performance power plan while DCC runs', 'схема питания High Performance, пока открыто приложение; прежняя схема восстанавливается после'),
         ('Explorer context menu: Open in FLOMASTER', 'пункт «Открыть в FLOMASTER» в контекстном меню проводника для файлов проектов'),
         ('Scan paths', 'дополнительные папки для автоскана'),
@@ -330,7 +341,7 @@ def build_ru():
            'трея: быстрый запуск пресетов, секция PROFILES (запуск профилей одной кнопкой) и '
            'показ окна. Выход - Quit в меню трея.')
     p(doc, 'ПКМ по иконке в таскбаре - jumplist с категориями Projects (закреплённые и '
-           'недавние файлы) и Profiles (запуск профилей). Пункт «Открыть в FLOMASTER», '
+           'недавние файлы; записи недоступных файлов скрываются, история сохраняется) и Profiles (запуск профилей). Пункт «Открыть в FLOMASTER», '
            'jumplist и плагин Nuke восстанавливаются сами при каждом старте лаунчера.')
     p(doc, 'В дашборде чип Log выдвигает шторку журнала (последние 200 записей, текст копируется). '
            'В маленьком окне кнопка Log открывает окно журнала сбоку от лаунчера. В журнале каждый '
@@ -352,9 +363,10 @@ def build_ru():
     add_table(doc, [
         ('Код возврата', 'Значение'),
         ('0', 'запущено успешно'),
-        ('1', 'ошибка запуска или использования'),
+        ('1', 'ошибка запуска или использования; в том числе запуск отменён из-за несовместимого OCIO-конфига'),
         ('2', 'не найден профиль, пресет или файл проекта'),
     ], [4.6, 12.4])
+    p(doc, 'Несовместимый OCIO-конфиг отменяет запуск с кодом 1 и сообщением в stderr. Флаги ставятся первыми: --use-aces12 — разовое согласие на комплектный ACES 1.2, --allow-incompatible-ocio — диагностический запуск с исходным конфигом. Галки Check OCIO compatibility before launch и Offer switching Legacy Painter projects to OCIO из настроек действуют и в CLI.')
     p(doc, 'Вывод идёт в консоль, из которой запущен exe. Переменные окружения и OCIO передаются '
            'точно так же, как при запуске из окна.')
 
@@ -418,6 +430,7 @@ def build_ru():
         ('Хоткей ничего не делает', 'комбинация занята другим приложением', 'смотрите warn в журнале; освободите комбинацию, запишите другое сочетание кнопкой рядом с галкой Global hotkey или переключите галку заново'),
         ('Оверлей открылся не на том мониторе', 'память монитора обновляется при закрытии оверлея', 'перетащите оверлей за шапку на нужный монитор — он запомнится'),
         ('Профиль не запускается из командной строки, код 2', 'профиль/пресет/файл не найдены', 'проверьте имя профиля через --list-profiles; пресеты матчатся по имени'),
+        ('Запуск отменён: OCIO-конфиг несовместим с приложением', 'формат выбранного конфига новее библиотеки OpenColorIO, с которой поставлено приложение (например, Maya 2025 читает OCIO не выше 2.3)', 'выберите совместимый конфиг, на один запуск согласитесь на комплектный ACES 1.2 или отключите проверку галкой Check OCIO compatibility before launch'),
         ('Файл проекта не виден в панели Projects', 'показываются только родные форматы DCC (.blend, .spp, .ma, .mb, .hip, .hipl, .hipnc, .nk)', 'используйте поиск по имени или перетащите файл в окно напрямую'),
         ('Unreal запустился не с тем цветом', 'Unreal не читает переменную OCIO', 'не убирайте аргумент -ocio= в аргументах пресета - лаунчер передаёт конфиг именно им'),
         ('Ошибка «enum "Non-Color" not found» при импорте', 'комплектный конфиг не содержит colorspace с именем Non-Color (есть алиас raw)', 'импортируйте вне этого OCIO-конфига либо добавьте в конфиг colorspace/алиас с таким именем'),
@@ -435,7 +448,7 @@ def build_ru():
 
 def build_en():
     ds.H1_REGISTRY.clear()
-    doc = ds.new_doc('FLOMASTER', 'User Guide', 'V2.9.4  -  WINDOWS 10/11')
+    doc = ds.new_doc('FLOMASTER', 'User Guide', 'V2.9.8  -  WINDOWS 10/11')
 
     p(doc, 'FLOMASTER is a launcher for 3D graphics applications: one button starts Blender, '
            'Maya, Houdini, Nuke, DaVinci Resolve, Unreal Engine or Substance Painter with a '
@@ -484,7 +497,7 @@ def build_en():
         ('Update banner', 'an accent banner in the header of both windows appears as soon as an update is found: live progress with percent and a What\'s new button'),
         ('Release notes', 'What\'s new reveals the update description: on wide screens a dedicated panel in the free space on the left (full-height text, progress inside), on narrow ones an in-banner expansion; Full notes on GitHub opens the release page'),
         ('Background download', 'the update downloads in full (exe + the ocio folder) into a temp folder'),
-        ('Restart and install', 'button in Settings: one UAC prompt — the launcher closes, replaces its exe and restarts on the new version'),
+        ('Restart and install', 'button in Settings: one UAC prompt — the launcher closes, replaces its exe and the ocio folder with file verification and restarts on the new version'),
         ('Disable', 'the Check for updates on start checkbox in Settings'),
     ], [5.0, 12.0])
     p(doc, 'The whole package is updated: the exe and the ocio folder. Settings, profiles and '
@@ -494,6 +507,7 @@ def build_en():
     h2(doc, '2.2 Manual update')
     p(doc, 'Close the launcher (including the tray), replace the files, start it again. Settings '
            'and the log live apart from the program and survive updates.')
+    p(doc, "Installing into Program Files: run install_flomaster.ps1 from the release folder (64-bit PowerShell as administrator). The script copies the package into a staging folder, verifies the hashes and only then swaps the installed version; the previous folder is kept next to it as FLOMASTER.backup-<id> — safe to delete by hand.")
 
     h1(doc, '3. Quick start')
     for b in (
@@ -568,15 +582,15 @@ def build_en():
         'the NO OCIO chip (first in the list) launches applications in their default color management, without OCIO; pin it in a profile or make it the default config;',
         'APPLICATIONS: tiles with real exe icons, click = launch; right-click a tile to launch with a command preset (clean start, background render, etc.) or to save a profile; + and rescan in the section header;',
         'PROJECTS: root chips and project files, a click opens the file in the matching application; root chips are draggable and the order persists; + opens the built-in folder browser to find new projects, right-click a root chip removes it;',
-        'RUNNING: chips of live DCC instances next to the search; click brings the app forward, right-click offers focus and restart;',
+        'RUNNING: chips of live DCC instances next to the search (one per working window — background processes are not counted); click brings the app forward, right-click offers focus and restart;',
         'PROFILES: a click applies the profile and launches the application; "Save current as profile" in the section header;',
         'OCIO ROLES: clicking a role slides in a right-hand drawer with a family-grouped colorspace tree and search, Reset returns the config values;',
-        'RECENT FILES: recent files, a click reopens them; Clear empties the list;',
+        'RECENT FILES: recent files with an availability mark (✓ and time — the file is there, Offline — missing); a click reopens them; Clear empties the list, the button next to it checks availability and removes Offline entries after a confirmation;',
         'SETTINGS (footer): THEME (theme, default config), BEHAVIOUR (the global hotkey and its combination — a recorder button, startup and always-on-top modes), MAINTENANCE (rescan, scan paths, SYNC, sync folder, shortcuts, log);',
         'the header switcher (the icon left of "minimize") swaps the fullscreen dashboard and the small window — the same item lives in the tray; the global hotkey always toggles what you see;',
     ):
         p(doc, b, bullet=True)
-    p(doc, 'The search box filters everything on the fly: Enter launches the first match, the '
+    p(doc, 'The search box filters everything on the fly (a quarter-second debounce per keystroke): Enter launches the first match, the '
            'Up/Down arrows walk the visible tiles. The Log chip pulls up a log drawer at the '
            'bottom (last 200 entries, text is copyable). The drawers - log, roles and the update '
            'panel - slide in smoothly; the Launcher animation toggle restores instant appearance.')
@@ -644,7 +658,7 @@ def build_en():
            'points Nuke at the launcher config automatically. The environment variable is not '
            'set: the config can be switched from inside the session and your own NUKE_PATH is '
            'preserved. The path field in Project Settings shows the config name: the copy lives '
-           'at %APPDATA%\\FLOMASTER\\nuke\\configs\\<name>.ocio (e.g. ACES 1.2.ocio). '
+           'at %APPDATA%\\FLOMASTER\\nuke\\<key>\\configs\\<name>.ocio (e.g. ACES 1.2.ocio). '
            'The Inject OCIO into Nuke color management (instead of env lock) toggle '
            'turns the injection off - the old variable-based mode returns: Nuke shows "OCIO '
            'environment variable is set", locks config switching, and the color-management '
@@ -662,6 +676,9 @@ def build_en():
            '(ACEScg textures arrive as acescg either way); overrides are visible in the Roles '
            'panel and reset with the Reset button.')
 
+    p(doc, "Config compatibility with the application. Before a launch the selected config format is compared with the OpenColorIO library the application itself ships with (Maya and Nuke — by the library next to the exe, Houdini 21.0.792 — up to OCIO 2.4). A config newer than the library gives a warning before the start: by default the launch is cancelled, and \"Yes\" runs once with the bundled ACES 1.2 — saved settings stay untouched. Unknown combinations are not blocked. Turned off by the Check OCIO compatibility before launch toggle.")
+    p(doc, "Blender keeps its working space inside the .blend. When a scene was saved with a different Working Space, new float images inherit it rather than the launcher config — the launcher warns in the status bar and does not change the file.")
+    p(doc, "Substance 3D Painter: a Legacy project does not switch to OCIO through the environment variable. When such an .spp opens with a config selected, Painter asks whether to switch the project to OpenColorIO; the switch happens by consent only, channels are recomputed, the project is never saved automatically. The Offer switching Legacy Painter projects to OCIO toggle turns the offer off.")
     h1(doc, '11. Themes and the window chrome')
     p(doc, 'Seven color schemes - one per application in the pipeline. Switch the theme in '
            'Settings; the entire interface follows: buttons, checkboxes, the scrollbar, dropdown '
@@ -707,6 +724,8 @@ def build_en():
         ('NumLock on focus (DCC)', 'NumLock turns on when entering an app — numpad navigation works regardless of the keyboard state'),
         ('All launcher apps (not only Houdini/Maya)', 'the keyboard guard covers every application configured in the launcher (Blender, Nuke, Substance Painter and the rest of your presets), not only the Houdini/Maya list — hotkeys stay on the same physical keys in all of them; untick to keep only the Houdini/Maya list'),
         ('Preflight checks before opening a file', 'checks the project root, disk space and the OCIO file before a file launch (⚠ in the status, never blocks)'),
+        ('Check OCIO compatibility before launch', 'the selected config format is compared with the OCIO library of the application before launch: an incompatible config gives a warning, the launch is cancelled, and the bundled ACES 1.2 can be accepted for one launch'),
+        ('Offer switching Legacy Painter projects to OCIO', 'when a Legacy Substance 3D Painter project opens with a config selected — an offer to switch the project to OpenColorIO (by consent only, never saved automatically)'),
         ('High performance power plan while DCC runs', 'the High Performance power scheme while an application is open; the previous scheme is restored afterwards'),
         ('Explorer context menu: Open in FLOMASTER', 'the "Open in FLOMASTER" Explorer context menu item for project files'),
         ('Scan paths', 'extra folders for the auto-scan'),
@@ -719,7 +738,7 @@ def build_en():
            'tray menu offers quick launch of presets, a PROFILES section (one-click profile '
            'launches) and the window itself. Quit — in the tray menu.')
     p(doc, 'Right-click the taskbar icon - a jump list with the Projects (pinned and recent '
-           'files) and Profiles (profile launches) categories. The "Open in FLOMASTER" menu '
+           'files; entries of unavailable files are hidden while the history is kept) and Profiles (profile launches) categories. The "Open in FLOMASTER" menu '
            'item, the jump list and the Nuke plugin all self-recover on every launcher start.')
     p(doc, 'In the dashboard the Log chip pulls up a log drawer (last 200 entries, copyable text). '
            'In the small window the Log button opens the log window beside the launcher. Every '
@@ -741,9 +760,10 @@ def build_en():
     add_table(doc, [
         ('Exit code', 'Meaning'),
         ('0', 'launched successfully'),
-        ('1', 'launch or usage error'),
+        ('1', 'launch or usage error; including a launch cancelled over an incompatible OCIO config'),
         ('2', 'profile, preset or project file not found'),
     ], [4.6, 12.4])
+    p(doc, "An incompatible OCIO config cancels the launch with exit code 1 and a message on stderr. Flags come first: --use-aces12 accepts the bundled ACES 1.2 for this launch only, --allow-incompatible-ocio is a diagnostic launch with the original config. The Check OCIO compatibility before launch and Offer switching Legacy Painter projects to OCIO settings apply to the CLI as well.")
     p(doc, 'Output goes to the console the exe was started from. Environment variables and OCIO '
            'are passed exactly like a window launch.')
 
@@ -808,6 +828,7 @@ def build_en():
         ('The hotkey does nothing', 'the combination is taken by another application', 'check for a warn line in the log; free the combination, record a different one with the button next to the Global hotkey checkbox, or toggle the checkbox off and on'),
         ('The dashboard opened on the wrong monitor', 'monitor memory is updated when the dashboard closes', 'drag the dashboard by its header to the monitor you need — it will be remembered'),
         ('Profile does not start from the command line, exit code 2', 'profile/preset/file not found', 'check the profile name with --list-profiles; presets match by name'),
+        ('Launch cancelled: the OCIO config is incompatible with the application', 'the selected config format is newer than the OpenColorIO library the application ships with (for example, Maya 2025 reads OCIO up to 2.3)', 'select a compatible config, accept the bundled ACES 1.2 for this launch only, or turn the check off with the Check OCIO compatibility before launch toggle'),
         ('Project file is not visible in the Projects panel', 'only native DCC formats are listed (.blend, .spp, .ma, .mb, .hip, .hipl, .hipnc, .nk)', 'use name search or drag the file into the window directly'),
         ('Unreal started with the wrong color', 'Unreal does not read the OCIO variable', 'keep the -ocio= argument in the preset arguments - that is how the launcher passes the config'),
         ('Error «enum "Non-Color" not found» on import', 'the bundled config has no colorspace named Non-Color (the raw alias exists)', 'import outside this OCIO config, or add a colorspace/alias with that name to the config'),
