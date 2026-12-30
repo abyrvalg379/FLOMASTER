@@ -1,9 +1,5 @@
 using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.Linq;
 using System.Runtime.InteropServices;
-using System.Windows.Threading;
 using FLOMASTER.ViewModels;
 
 namespace FLOMASTER.Services
@@ -20,7 +16,7 @@ namespace FLOMASTER.Services
         private static readonly Guid HighPerformance = new("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c");
 
         private readonly MainViewModel _vm;
-        private readonly DispatcherTimer _timer;
+        private readonly ProcessTracker? _tracker;
         private bool _disposed;
 
         [DllImport("powrprof.dll", SetLastError = true)]
@@ -30,16 +26,30 @@ namespace FLOMASTER.Services
         [DllImport("kernel32.dll")]
         private static extern IntPtr LocalFree(IntPtr hMem);
 
-        public PowerBoostService(MainViewModel vm)
+        private readonly Func<Guid?> _read;
+        private readonly Func<Guid, bool> _set;
+        private readonly Func<bool> _running;
+
+        public PowerBoostService(MainViewModel vm, ProcessTracker tracker, Func<Guid?>? read = null,
+            Func<Guid, bool>? set = null) : this(vm, read ?? GetActiveScheme, set ?? SetActiveScheme,
+                () => tracker.AnyDcc, tracker) { }
+
+        public PowerBoostService(MainViewModel vm, Func<Guid?> read, Func<Guid, bool> set,
+            Func<bool> running, ProcessTracker? tracker = null)
         {
             _vm = vm;
-            _vm.PropertyChanged += (_, e) =>
-            {
-                if (e.PropertyName == nameof(MainViewModel.PowerBoostEnabled)) Reconcile();
-            };
-            _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
-            _timer.Tick += (_, _) => Reconcile();
-            _timer.Start();
+            _read = read;
+            _set = set;
+            _running = running;
+            _tracker = tracker;
+            _vm.PropertyChanged += OnSettingsChanged;
+            if (_tracker != null) _tracker.Polled += Reconcile;
+            Configure();
+        }
+
+        private void Configure()
+        {
+            _tracker?.SetPowerMonitoring(_vm.PowerBoostEnabled);
             Reconcile();
         }
 
@@ -49,12 +59,19 @@ namespace FLOMASTER.Services
             : anyDcc ? (boosted ? "none" : "boost")
             : (boosted ? "restore" : "none");
 
+        private void OnSettingsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(MainViewModel.PowerBoostEnabled)) Configure();
+        }
+
         private void Reconcile()
         {
             try
             {
                 var boosted = !string.IsNullOrEmpty(_vm.PowerPrevScheme);
-                var action = NextAction(_vm.PowerBoostEnabled, AnyDccRunning(), boosted);
+                var enabled = !_disposed && _vm.PowerBoostEnabled;
+                if (enabled && _tracker is { HasResult: false }) return;
+                var action = NextAction(enabled, enabled && _running(), boosted);
                 switch (action)
                 {
                     case "boost": Boost(); break;
@@ -67,36 +84,18 @@ namespace FLOMASTER.Services
             }
         }
 
-        private bool AnyDccRunning()
-        {
-            var names = new HashSet<string>(
-                _vm.Presets.Select(p => System.IO.Path.GetFileNameWithoutExtension(p.Exe ?? "")
-                    .ToLowerInvariant()).Where(n => n.Length > 0));
-            if (names.Count == 0) return false;
-            foreach (var p in Process.GetProcesses())
-            {
-                try
-                {
-                    if (names.Contains(p.ProcessName.ToLowerInvariant())) { p.Dispose(); return true; }
-                }
-                catch { }
-                finally { try { p.Dispose(); } catch { } }
-            }
-            return false;
-        }
-
         private void Boost()
         {
-            // восстановление после краша: PowerPrevScheme уже заполнен — схема уже «наша»,
-            // прежнюю не перезаписываем (иначе сохраним HighPerf как «прежнюю» и не восстановим никогда)
-            if (string.IsNullOrEmpty(_vm.PowerPrevScheme))
+            var current = _read();
+            if (current == null || current == HighPerformance) return;
+            // Записываем исходную схему до переключения на случай аварийного выхода.
+            _vm.PowerPrevScheme = current.Value.ToString();
+            if (!_set(HighPerformance))
             {
-                var current = GetActiveScheme();
-                if (current == null) return;
-                if (current.Value == HighPerformance) { _vm.PowerPrevScheme = current.Value.ToString(); return; }
-                _vm.PowerPrevScheme = current.Value.ToString();
+                _vm.PowerPrevScheme = "";
+                _vm.StatusText = "Power boost: Windows could not activate High Performance";
+                return;
             }
-            SetActiveScheme(HighPerformance);
             Logger.Log("PowerBoost", "power plan -> High Performance (DCC running)", "info");
         }
 
@@ -104,8 +103,18 @@ namespace FLOMASTER.Services
         {
             if (Guid.TryParse(_vm.PowerPrevScheme, out var prev) && prev != HighPerformance)
             {
-                SetActiveScheme(prev);
-                Logger.Log("PowerBoost", $"power plan restored -> {prev}", "info");
+                var current = _read();
+                if (current == null) return;
+                // Ручное изменение схемы пользователем имеет приоритет.
+                if (current == HighPerformance)
+                {
+                    if (!_set(prev))
+                    {
+                        _vm.StatusText = "Power boost: restore failed, will retry";
+                        return;
+                    }
+                    Logger.Log("PowerBoost", $"power plan restored -> {prev}", "info");
+                }
             }
             _vm.PowerPrevScheme = "";
         }
@@ -117,18 +126,25 @@ namespace FLOMASTER.Services
             finally { LocalFree(ptr); }
         }
 
-        private static void SetActiveScheme(Guid scheme)
+        private static bool SetActiveScheme(Guid scheme)
         {
             var g = scheme;
             var err = PowerSetActiveScheme(IntPtr.Zero, ref g);
             if (err != 0) Logger.Log("PowerBoost", $"PowerSetActiveScheme failed: {err}", "warn");
+            return err == 0;
         }
 
         public void Dispose()
         {
             if (_disposed) return;
             _disposed = true;
-            _timer.Stop();
+            if (_tracker != null)
+            {
+                _tracker.Polled -= Reconcile;
+                _tracker.SetPowerMonitoring(false);
+            }
+            _vm.PropertyChanged -= OnSettingsChanged;
+            Reconcile();
         }
     }
 }

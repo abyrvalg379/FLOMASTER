@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
@@ -92,6 +92,19 @@ namespace FLOMASTER.Services
             var config = JsonSerializer.Deserialize<Config>(json, ReadOptions);
             if (config != null)
             {
+                config.RecentFiles ??= new();
+                config.RecentOpened ??= new();
+                config.Presets ??= new();
+                config.Profiles ??= new();
+                config.OcioConfigs ??= new();
+                config.PinnedProjectFiles ??= new();
+                config.ScanPaths ??= new();
+                config.ProjectRoots ??= new();
+                config.SearchHistory ??= new();
+                config.SyncSeen ??= new();
+                config.Presets.RemoveAll(p => p == null);
+                config.Profiles.RemoveAll(p => p == null);
+                config.OcioConfigs.RemoveAll(c => c == null);
                 // метки времени Recent едут параллельным ключом recentOpened (recentFiles —
                 // строки для старых сборок) — вернуть их на место после десериализации
                 for (int i = 0; i < config.RecentFiles.Count && i < config.RecentOpened.Count; i++)
@@ -121,17 +134,15 @@ namespace FLOMASTER.Services
 
         public Config Load()
         {
-            if (!File.Exists(ConfigPath))
+            string json;
+            try { json = File.ReadAllText(ConfigPath); }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
             {
-                Logger.Log("Config", "No config file found, creating default", "info");
-                var defaultConfig = GetDefault();
-                Save(defaultConfig);
-                return defaultConfig;
+                return Recover();
             }
-
             try
             {
-                var config = Deserialize(File.ReadAllText(ConfigPath));
+                var config = Deserialize(json);
 
                 if (config == null)
                 {
@@ -149,20 +160,11 @@ namespace FLOMASTER.Services
                 if (NormalizeColumnWeights(config) | NormalizePaths(config) | NormalizeNames(config) | EnsureBlenderRoleDefaults(config)) Save(config); // починенные пути/имена/роли/веса колонок персистятся
                 Logger.Log("Config", $"Loaded: {config.Presets.Count} presets, theme={config.Theme}", "info");
                 return config;
-            }catch (JsonException ex)
+            }
+            catch (JsonException ex)
             {
                 Logger.Log("Config", $"JSON parse error: {ex.Message}", "error");
                 BackupCorruptedConfig();
-                return Recover();
-            }
-            catch (IOException ex)
-            {
-                Logger.Log("Config", $"IO error reading config: {ex.Message}", "error");
-                return Recover();
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                Logger.Log("Config", $"Access denied: {ex.Message}", "error");
                 return Recover();
             }
         }
@@ -191,16 +193,18 @@ namespace FLOMASTER.Services
         /// backup: true — предыдущая хорошая копия уезжает в launcher_config.json.bak.</summary>
         private void WriteAtomic(string json, bool backup)
         {
-            var tmp = ConfigPath + ".tmp";
-            File.WriteAllText(tmp, json);
-            if (backup && File.Exists(ConfigPath))
+            var tmp = ConfigPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
             {
-                if (File.Exists(BackupPath)) File.Delete(BackupPath); // Replace перезаписывает бэкап не на всех ОС
-                File.Replace(tmp, ConfigPath, BackupPath, ignoreMetadataErrors: true);
+                File.WriteAllText(tmp, json);
+                if (backup && File.Exists(ConfigPath))
+                    File.Replace(tmp, ConfigPath, BackupPath, ignoreMetadataErrors: true);
+                else
+                    File.Move(tmp, ConfigPath, overwrite: true);
             }
-            else
+            finally
             {
-                File.Move(tmp, ConfigPath, overwrite: true);
+                try { File.Delete(tmp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
         }
 
@@ -209,26 +213,25 @@ namespace FLOMASTER.Services
         /// и следующее восстановление принесёт мусор.</summary>
         private Config Recover()
         {
-            if (File.Exists(BackupPath))
+            try
             {
-                try
+                var recovered = Deserialize(File.ReadAllText(BackupPath));
+                if (recovered != null)
                 {
-                    var recovered = Deserialize(File.ReadAllText(BackupPath));
-                    if (recovered != null)
-                    {
-                        recovered.ProjectRootOcio ??= new();
-                        recovered.ProjectRootEnv ??= new();
-                        recovered.DashboardColumnWeights ??= new() { 1.25, 1.0, 1.0 };
-                        NormalizeColumnWeights(recovered);
-                        Logger.Log("Config", $"Config recovered from backup: {BackupPath}", "warn");
-                        Heal(recovered);
-                        return recovered;
-                    }
+                    recovered.ProjectRootOcio ??= new();
+                    recovered.ProjectRootEnv ??= new();
+                    recovered.DashboardColumnWeights ??= new() { 1.25, 1.0, 1.0 };
+                    NormalizeColumnWeights(recovered);
+                    Logger.Log("Config", $"Config recovered from backup: {BackupPath}", "warn");
+                    Heal(recovered);
+                    return recovered;
                 }
-                catch (Exception ex)
-                {
-                    Logger.Log("Config", $"Backup unusable: {ex.Message}", "error");
-                }
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+            catch (JsonException ex)
+            {
+                Logger.Log("Config", $"Backup unusable: {ex.Message}", "error");
             }
             Logger.Log("Config", "No usable backup, falling back to defaults", "warn");
             var config = GetDefault();
@@ -265,7 +268,8 @@ namespace FLOMASTER.Services
             }
             catch (Exception ex)
             {
-                Logger.Log("Config", $"Heal write failed: {ex.Message}", "warn");
+                Logger.Log("Config", $"Heal write failed: {ex.Message}", "error");
+                throw;
             }
         }
 
@@ -273,13 +277,14 @@ namespace FLOMASTER.Services
         {
             try
             {
-                var backupPath = ConfigPath + $".backup_{DateTime.Now:yyyyMMdd_HHmmss}";
-                File.Copy(ConfigPath, backupPath, true);
+                var backupPath = ConfigPath + $".backup_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}";
+                File.Copy(ConfigPath, backupPath);
                 Logger.Log("Config", $"Corrupted config backed up to: {backupPath}", "warn");
             }
             catch (Exception ex)
             {
                 Logger.Log("Config", $"Failed to backup corrupted config: {ex.Message}", "error");
+                throw;
             }
         }
 
@@ -303,7 +308,7 @@ namespace FLOMASTER.Services
             };
         }
 
-        private static string FindOcioConfig()
+        internal static string FindOcioConfig()
         {
             var searchPaths = new[]
             {
@@ -364,7 +369,7 @@ namespace FLOMASTER.Services
         }
 
         /// <summary>
-        /// Ремонт OCIO-путей (пустые и протухшие) + перепривязка канона. true — что-то изменено, нужно Save.
+        /// Восстановление штатного OCIO без изменения пользовательских путей. true — что-то изменено, нужно Save.
         /// Канон (IsCanon) следует за установкой: путь перепривязывается к ocio рядом с exe,
         /// потому что инсталлер/апдейтер синхронизируют именно эту папку. Сохранённый в
         /// launcher_config путь иначе законсервирует старую копию конфига навсегда.
@@ -377,7 +382,7 @@ namespace FLOMASTER.Services
             foreach (var ocio in config.OcioConfigs)
             {
                 // миграция: «ACES 1.2» без флага — сидинг старых версий, это канон
-                if (!ocio.IsCanon && ocio.Name == CanonName)
+                if (!ocio.HasCanonFlag && ocio.Name == CanonName)
                 {
                     ocio.IsCanon = true;
                     changed = true;
@@ -400,20 +405,9 @@ namespace FLOMASTER.Services
                     continue;
                 }
 
-                // пользовательская запись: File.Exists(null/"") = false — чиним пустые
-                // и протухшие пути (перепривязкой на канон установки)
-                if (!File.Exists(ocio.Path))
-                {
-                    Logger.Log("Config", string.IsNullOrEmpty(ocio.Path)
-                        ? $"OCIO '{ocio.Name}' has no file path, searching..."
-                        : $"OCIO path not found: {ocio.Path}, searching...", "warn");
-                    if (canonPath != null)
-                    {
-                        ocio.Path = canonPath;
-                        changed = true;
-                        Logger.Log("Config", $"OCIO path fixed to: {canonPath}", "info");
-                    }
-                }
+                // Сетевой путь может быть временно недоступен. Сохраняем привязку.
+                if (!ocio.IsNoOcio && !File.Exists(ocio.Path))
+                    Logger.Log("Config", $"OCIO '{ocio.Name}' unavailable: {ocio.Path}", "warn");
             }
 
             if (config.OcioConfigs.Count == 0)
@@ -421,7 +415,7 @@ namespace FLOMASTER.Services
                 if (canonPath != null)
                 {
                     config.OcioConfigs.Add(new() { Name = CanonName, Path = canonPath, IsCanon = true });
-                    config.DefaultOcio = CanonName;
+                    if (string.IsNullOrEmpty(config.DefaultOcio)) config.DefaultOcio = CanonName;
                     changed = true;
                     Logger.Log("Config", "Added default OCIO config", "info");
                 }

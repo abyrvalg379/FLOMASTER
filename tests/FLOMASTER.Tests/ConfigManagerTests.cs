@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using FLOMASTER.Models;
@@ -24,6 +24,63 @@ namespace FLOMASTER.Tests
         }
 
         private string ConfigPath => Path.Combine(_dir, "launcher_config.json");
+
+        [Fact]
+        public void MissingPrimaryRestoresBackup()
+        {
+            File.WriteAllText(ConfigPath + ".bak", """{"theme":"maya"}""");
+            Assert.Equal("maya", new ConfigManager(_dir).Load().Theme);
+            Assert.Contains("maya", File.ReadAllText(ConfigPath));
+            Assert.Contains("maya", File.ReadAllText(ConfigPath + ".bak"));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void LockedSettingsNeverReplaced(bool lockBackup)
+        {
+            var store = new ConfigManager(_dir);
+            File.WriteAllText(ConfigPath + ".bak", """{"theme":"old"}""");
+            if (!lockBackup) File.WriteAllText(ConfigPath, """{"theme":"new"}""");
+            using (File.Open(lockBackup ? ConfigPath + ".bak" : ConfigPath, FileMode.Open, FileAccess.Read, FileShare.None))
+                Assert.ThrowsAny<IOException>(() => store.Load());
+            Assert.Equal(!lockBackup, File.Exists(ConfigPath));
+            Assert.Equal(lockBackup ? "old" : "new", store.Load().Theme);
+        }
+
+        [Fact]
+        public void NullCollectionsKeepValidSettings()
+        {
+            File.WriteAllText(ConfigPath, """{"theme":"maya","presets":[null],"recentFiles":null,"recentOpened":null,"profiles":null,"ocioConfigs":null}""");
+            var config = new ConfigManager(_dir).Load();
+            Assert.Equal("maya", config.Theme);
+            Assert.Empty(config.Presets);
+            Assert.Empty(config.RecentFiles);
+            Assert.Empty(config.Profiles);
+        }
+
+        [Fact]
+        public void FailedSaveKeepsPreviousBackup()
+        {
+            var store = new ConfigManager(_dir);
+            store.Save(new Config { Theme = "maya" });
+            store.Save(new Config { Theme = "blender" });
+            using (File.Open(ConfigPath, FileMode.Open, FileAccess.Read, FileShare.None))
+                store.Save(new Config { Theme = "houdini" });
+            Assert.Contains("maya", File.ReadAllText(ConfigPath + ".bak"));
+            Assert.Contains("blender", File.ReadAllText(ConfigPath));
+            Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
+        }
+
+        [Fact]
+        public void RotationReplacesExistingBackup()
+        {
+            var store = new ConfigManager(_dir);
+            foreach (var theme in new[] { "maya", "blender", "houdini" })
+                store.Save(new Config { Theme = theme });
+            Assert.Contains("blender", File.ReadAllText(ConfigPath + ".bak"));
+            Assert.Contains("houdini", File.ReadAllText(ConfigPath));
+        }
 
         [Fact]
         public void Load_NoFile_CreatesDefaultAndSaves()
@@ -232,7 +289,7 @@ namespace FLOMASTER.Tests
         }
 
         [Fact]
-        public void Load_CustomNamedEntry_GetsStalePathFixed_ButStaysCustom()
+        public void Load_CustomNamedEntry_PreservesOfflinePath()
         {
             var shipped = PlantShippedOcio();
             var staleFile = Path.Combine(_dir, "gone", "my.ocio"); // не существует
@@ -245,7 +302,11 @@ namespace FLOMASTER.Tests
             var loaded = new ConfigManager(_dir).Load();
 
             Assert.False(loaded.OcioConfigs[0].IsCanon); // не канон и не стал им
-            Assert.Equal(shipped, loaded.OcioConfigs[0].Path); // протухший путь починен
+            Assert.Equal(staleFile, loaded.OcioConfigs[0].Path);
+            new ConfigManager(_dir).Save(loaded);
+            Directory.CreateDirectory(Path.GetDirectoryName(staleFile)!);
+            File.WriteAllText(staleFile, "ocio_profile_version: 1");
+            Assert.Equal(staleFile, new ConfigManager(_dir).Load().OcioConfigs[0].Path);
         }
 
         // ---- Атомарность записи + роллинг-бэкап (прецедент «конфиг терялся») ----

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using FLOMASTER.Models;
 
@@ -55,8 +56,15 @@ namespace FLOMASTER.Services
         {
             try
             {
-                var export = JsonSerializer.Deserialize<SettingsExport>(json, ReadOpts);
-                return export?.App == "FLOMASTER" ? export : null;
+                // App имеет значение по умолчанию в модели. Без явного маркера чужой JSON не импортируем.
+                using var document = JsonDocument.Parse(json);
+                var root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Object ||
+                    !root.EnumerateObject().Any(p => p.Name.Equals("app", StringComparison.OrdinalIgnoreCase))) return null;
+                var export = root.Deserialize<SettingsExport>(ReadOpts);
+                if (export?.App != "FLOMASTER" || export.Profiles?.Any(p => p == null || string.IsNullOrWhiteSpace(p.Name)) == true)
+                    return null;
+                return export;
             }
             catch
             {
@@ -67,13 +75,46 @@ namespace FLOMASTER.Services
         public static string Hash8(string content) =>
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content)))[..8].ToLowerInvariant();
 
-        /// <summary>Своё состояние в папку синка. tmp + move — облако не увидит полфайла.</summary>
+        public static SettingsExport ReadCandidate(SyncCandidate candidate)
+        {
+            var json = File.ReadAllText(candidate.Path);
+            if (Hash8(json) != candidate.Hash)
+                throw new IOException($"Sync file changed: {candidate.FileName}. Refresh and retry.");
+            return Parse(json) ?? throw new InvalidDataException($"Invalid sync file: {candidate.FileName}");
+        }
+
+        // Своё состояние в папку синка. tmp + move — облако не увидит полфайла.
+        private static readonly object PushLock = new();
+
         public static void Push(string folder, string payload)
         {
             var target = Path.Combine(folder, OwnFileName());
-            var tmp = target + ".tmp";
-            File.WriteAllText(tmp, payload);
-            File.Move(tmp, target, overwrite: true);
+            lock (PushLock)
+            {
+                // Проверка при открытии окна не должна создавать новую версию из-за одной даты.
+                if (File.Exists(target))
+                {
+                    try
+                    {
+                        var old = JsonNode.Parse(File.ReadAllText(target)) as JsonObject;
+                        var next = JsonNode.Parse(payload) as JsonObject;
+                        if (old != null && next != null)
+                        {
+                            old.Remove("exportedAt");
+                            next.Remove("exportedAt");
+                            if (JsonNode.DeepEquals(old, next)) return;
+                        }
+                    }
+                    catch (JsonException) { /* Заменяем повреждённую копию собственного экспорта. */ }
+                }
+                var tmp = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    File.WriteAllText(tmp, payload);
+                    File.Move(tmp, target, overwrite: true);
+                }
+                finally { File.Delete(tmp); }
+            }
         }
 
         /// <summary>

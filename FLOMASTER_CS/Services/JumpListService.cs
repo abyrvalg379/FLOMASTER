@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.InteropServices;
+using System.Windows.Shell;
 
 namespace FLOMASTER.Services
 {
@@ -15,6 +15,15 @@ namespace FLOMASTER.Services
     public static class JumpListService
     {
         private const int MaxItems = 8;
+
+        internal static List<(string Title, string Arguments)> AvailableProjects(
+            IEnumerable<string> pinned, IEnumerable<string> recent, Func<string, bool> exists)
+        {
+            var paths = pinned.Concat(recent).Where(p => !string.IsNullOrWhiteSpace(p))
+                .Distinct(StringComparer.OrdinalIgnoreCase).Where(exists).Take(MaxItems);
+            return BuildItems(paths.Select(p => (System.IO.Path.GetFileName(p), p)),
+                Array.Empty<(string, string)>(), Array.Empty<string>());
+        }
 
         /// <summary>Сборка пунктов (чистая — юнит-тестируемая): «заголовок|аргументы».</summary>
         public static List<(string Title, string Arguments)> BuildItems(
@@ -43,27 +52,32 @@ namespace FLOMASTER.Services
         public static void Update(string exePath, List<(string Title, string Arguments)> projects,
             List<(string Title, string Arguments)> profiles)
         {
+            if (string.IsNullOrWhiteSpace(exePath) || System.Windows.Application.Current is not App app)
+                return;
             try
             {
-                if (string.IsNullOrEmpty(exePath)) return;
-                var cdl = (ICustomDestinationList)Activator.CreateInstance(
-                    Type.GetTypeFromCLSID(new Guid("77f10bc0-10c4-11df-b9d3-005056c00008"))!);
-                try
+                if (!app.Dispatcher.CheckAccess())
                 {
-                    cdl.SetAppID("FLOMASTER.Launcher");
-                    var iid = _iobjectArrayIid;
-                    cdl.BeginList(out _, ref iid, out _);
-                    if (projects.Count > 0)
-                        cdl.AppendCategory("Projects", MakeCollection(exePath, projects));
-                    if (profiles.Count > 0)
-                        cdl.AppendCategory("Profiles", MakeCollection(exePath, profiles));
-                    cdl.CommitList();
+                    app.Dispatcher.BeginInvoke(new Action(() => Update(exePath, projects, profiles)));
+                    return;
                 }
-                finally
+
+                // WPF binds the list to the current process and writes the shell link title.
+                var list = new JumpList();
+                foreach (var item in projects)
+                    list.JumpItems.Add(CreateTask(exePath, "Projects", item));
+                foreach (var item in profiles)
+                    list.JumpItems.Add(CreateTask(exePath, "Profiles", item));
+
+                var rejected = 0;
+                list.JumpItemsRejected += (_, e) =>
                 {
-                    Marshal.ReleaseComObject(cdl);
-                }
-                Logger.Log("JumpList", $"updated: {projects.Count} projects, {profiles.Count} profiles", "info");
+                    rejected += e.RejectedItems.Count;
+                    Logger.Log("JumpList", $"rejected: {string.Join(", ", e.RejectionReasons)}", "warn");
+                };
+                list.Apply();
+                if (rejected == 0 && list.JumpItems.Count == projects.Count + profiles.Count)
+                    Logger.Log("JumpList", $"updated: {projects.Count} projects, {profiles.Count} profiles", "info");
             }
             catch (Exception ex)
             {
@@ -71,77 +85,14 @@ namespace FLOMASTER.Services
             }
         }
 
-        private static readonly Guid _iobjectArrayIid = new("92ca9dcd-5622-4bba-a805-5e9f541bd8c9");
-
-        private static IObjectArray MakeCollection(string exePath, List<(string Title, string Arguments)> items)
-        {
-            var collection = (IObjectCollection)Activator.CreateInstance(
-                Type.GetTypeFromCLSID(new Guid("2d3468c1-36a7-43b6-ac24-d3f02fd9607a"))!); // CEnumerableObjectCollection
-            foreach (var (title, arguments) in items)
+        internal static JumpTask CreateTask(string exePath, string category, (string Title, string Arguments) item)
+            => new JumpTask
             {
-                var link = (IShellLinkW)Activator.CreateInstance(
-                    Type.GetTypeFromCLSID(new Guid("00021401-0000-0000-C000-000000000046"))!);
-                link.SetPath(exePath);
-                link.SetArguments(arguments);
-                link.SetDescription(title);
-                collection.AddObject(link);
-            }
-            return collection;
-        }
-
-        [ComImport, Guid("92ca9dcd-5622-4bba-a805-5e9f541bd8c9"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        private interface IObjectArray
-        {
-            void GetCount(out uint cObjects);
-            void GetAt(uint iIndex, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object ppv);
-        }
-
-        [ComImport, Guid("5632b1a4-e38a-400a-928a-d4cd630f1203"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        private interface IObjectCollection : IObjectArray
-        {
-            new void GetCount(out uint cObjects);
-            new void GetAt(uint iIndex, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object ppv);
-            void AddObject([MarshalAs(UnmanagedType.IUnknown)] object pv);
-            void AddFromArray(IObjectArray poa);
-            void RemoveObjectAt(uint iIndex);
-            void Clear();
-        }
-
-        [ComImport, Guid("6332debf-87b5-4670-90c0-5e57b408a49e"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        private interface ICustomDestinationList
-        {
-            void SetAppID([MarshalAs(UnmanagedType.LPWStr)] string pszAppID);
-            void BeginList(out uint pcMaxSlots, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object ppv);
-            void AppendCategory([MarshalAs(UnmanagedType.LPWStr)] string pszCategory, IObjectArray poa);
-            void AppendKnownCategory(int category);
-            void AddUserTasks(IObjectArray poa);
-            void CommitList();
-            void GetRemovedDestinations(ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object ppv);
-            void DeleteList([MarshalAs(UnmanagedType.LPWStr)] string pszAppID);
-            void AbortList();
-        }
-
-        [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        private interface IShellLinkW
-        {
-            void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pszFile, int cch, IntPtr pfd, uint fFlags);
-            void GetIDList(out IntPtr ppidl);
-            void SetIDList(IntPtr pidl);
-            void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pszName, int cch);
-            void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string psz);
-            void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pszDir, int cch);
-            void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string psz);
-            void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pszArgs, int cch);
-            void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string psz);
-            void GetHotkey(out short pwHotkey);
-            void SetHotkey(short w);
-            void GetShowCmd(out int piShowCmd);
-            void SetShowCmd(int i);
-            void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pszIconPath, int cch, out int piIcon);
-            void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string psz, int i);
-            void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string psz, uint dw);
-            void Resolve(IntPtr hwnd, uint fFlags);
-            void SetPath([MarshalAs(UnmanagedType.LPWStr)] string psz);
-        }
+                Title = item.Title,
+                CustomCategory = category,
+                ApplicationPath = exePath,
+                IconResourcePath = exePath,
+                Arguments = item.Arguments
+            };
     }
 }

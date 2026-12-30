@@ -9,6 +9,8 @@ namespace FLOMASTER.Models
     public class RecentEntry
     {
         public string Path { get; set; } = "";
+        [JsonIgnore] public bool Available { get; internal set; } = true;
+        [JsonIgnore] public string DisplayPath => (Available ? "✓  " : "Offline · ") + Path;
         public DateTime LastOpened { get; set; } = DateTime.MinValue;
     }
 
@@ -106,6 +108,15 @@ namespace FLOMASTER.Models
         /// через plugin-скрипт в NUKE_PATH) вместо env-лока. false — старое поведение (env OCIO).</summary>
         public bool NukeOcioInject { get; set; } = true;
 
+        /// <summary>Проверка формата OCIO против библиотеки приложения до запуска: несовместимый конфиг
+        /// даёт предупреждение, запуск отменяется (разово можно согласиться на комплектный ACES 1.2).
+        /// false — без проверки, как до v2.9.8.</summary>
+        public bool OcioCompatEnabled { get; set; } = true;
+
+        /// <summary>Painter: при открытии Legacy-.spp с выбранным OCIO предлагать переключить проект
+        /// в OpenColorIO (только по согласию, проект не сохраняется). false — не предлагать.</summary>
+        public bool PainterOcioOfferEnabled { get; set; } = true;
+
         /// <summary>NumLock ON при фокусе DCC (numpad-навигация не умирает): тот же сторож,
         /// что и авто-раскладка (DccEnLayout), работает и без неё.</summary>
         public bool NumLockEnabled { get; set; } = true;
@@ -139,9 +150,6 @@ namespace FLOMASTER.Models
 
         /// <summary>Старт свёрнутым в трей: окна не показываются, лаунчер доступен по хоткею/трею.</summary>
         public bool StartMinimized { get; set; } = false;
-
-        /// <summary>Дашборд на WebView2 (HTML, beta): false — классический OverlayWindow (fallback).</summary>
-        public bool DashboardHtmlEnabled { get; set; } = false;
 
         /// <summary>Классический маленький виджет MainWindow (LEGACY, заморожен): false — компакт-дашборд.</summary>
         public bool ClassicWidgetEnabled { get; set; } = false;
@@ -229,7 +237,9 @@ namespace FLOMASTER.Models
         // Путь канона перепривязывается при старте к файлу текущей установки:
         // сохранённый в launcher_config путь переживает установки/обновления
         // и законсервирует устаревшую копию (кейс второго ПК, 01.10).
-        public bool IsCanon { get; set; }
+        private bool? _canon;
+        public bool IsCanon { get => _canon == true; set => _canon = value; }
+        internal bool HasCanonFlag => _canon.HasValue;
 
         /// <summary>Встроенный конфиг установки (ocio\configs\*.ocio): рантайм-мердж из ConfigManager,
         /// не персистится и не едет в синк, удалять нельзя. «Как в Nuke» — готовые пресеты в комплекте.</summary>
@@ -287,7 +297,7 @@ namespace FLOMASTER.Models
         public string Args { get; set; } = "";
 
         // Переменные окружения профиля: «KEY=VALUE», строка на переменную. Мержится поверх
-        // системного env при запуске профиля; пусто = ничего не трогать. Едет в синк вместе с профилем.
+        // системного env при запуске профиля; пусто = ничего не трогать. Автоматический экспорт не включает локальные значения.
         public string Env { get; set; } = "";
     }
 
@@ -347,6 +357,10 @@ namespace FLOMASTER.Models
 
         /// <summary>Nullable: экспорты до этой версии поля не несут — null не трогает текущее состояние.</summary>
         public bool? EnLayoutAllApps { get; set; }
+
+        /// <summary>Nullable: экспорты до v2.9.8 поля не несут — null не трогает текущее состояние.</summary>
+        public bool? OcioCompatEnabled { get; set; }
+        public bool? PainterOcioOfferEnabled { get; set; }
         public List<Profile> Profiles { get; set; } = new();
         public List<string> ProjectRoots { get; set; } = new();
     }

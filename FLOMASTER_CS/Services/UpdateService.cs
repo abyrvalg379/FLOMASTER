@@ -160,57 +160,77 @@ namespace FLOMASTER.Services
             catch { /* не критично */ }
         }
 
-        /// <summary>
-        /// Запускает повышенный (UAC) установщик: ждёт завершения приложения, заменяет exe,
-        /// синхронизирует папку ocio (из ZIP-вложения), подчищает бэкап и стартует новую версию.
-        /// Текущий процесс завершается. НОВАЯ версия стартуется через explorer.exe, а не напрямую:
-        /// PowerShell под UAC elevated, и прямой Start-Process оставил бы FLOMASTER с правами
-        /// админа — все запущенные из него DCC наследуют admin-токен (вылеты Painter, блок drag&drop).
-        /// explorer.exe форвардит запрос уже запущенному шеллу (medium IL) — ребёнок без повышения.
-        /// </summary>
-        public static void ApplyDownloadedUpdate(string downloadedPath, string exePath)
+        // Проверяем тот же файл, для которого затем сверяется хеш в процессе обновления.
+        internal static string ValidateBundle(string path)
         {
-            var isZip = downloadedPath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
-            var extractDir = Path.Combine(Path.GetTempPath(), "FLOMASTER_update");
-
-            // robocopy /MIR делает target идентичным source: подхватывают и обновления канон-конфига
-            string body;
-            if (isZip)
+            if (!path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("A full FLOMASTER ZIP is required.");
+            using var file = File.OpenRead(path);
+            var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(file));
+            file.Position = 0;
+            using var zip = new System.IO.Compression.ZipArchive(file);
+            var files = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var requiredLuts = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in zip.Entries)
             {
-                body =
-                    "$tmp=" + Ps(extractDir) + ";" +
-                    "if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force };" +
-                    "Expand-Archive " + Ps(downloadedPath) + " $tmp -Force;" +
-                    "Copy-Item (Join-Path $tmp 'FLOMASTER.exe') $exe -Force;" +
-                    "robocopy (Join-Path $tmp 'ocio') (Join-Path (Split-Path $exe) 'ocio') /MIR /NFL /NDL /NJH /NJS /NP;" +
-                    "Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue;" +
-                    "Remove-Item $zip -ErrorAction SilentlyContinue;";
+                var name = item.FullName.Replace('\\', '/');
+                if (name.StartsWith('/') || name.Contains(':') ||
+                    name.Split('/').Any(s => s == ".." || s == "." || (s.Length > 0 && s.TrimEnd(' ', '.') != s)))
+                    throw new InvalidDataException("Invalid package path: " + name);
+                if (name.EndsWith('/')) continue;
+                if (item.Length == 0) continue;
+                if (!files.Add(name)) throw new InvalidDataException("Duplicate package file: " + name);
+                if (name.Equals("ocio/config.ocio", StringComparison.OrdinalIgnoreCase))
+                {
+                    using var config = new StreamReader(item.Open());
+                    while (config.ReadLine() is { } line)
+                    {
+                        var lut = Regex.Match(line, @"!<FileTransform>\s*\{\s*src:\s*([^,}]+)");
+                        if (lut.Success) requiredLuts.Add("ocio/luts/" + lut.Groups[1].Value.Trim().Trim('"'));
+                    }
+                }
+                if (name.Equals("FLOMASTER.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    using var exe = item.Open();
+                    if (exe.ReadByte() != 'M' || exe.ReadByte() != 'Z')
+                        throw new InvalidDataException("Invalid application image.");
+                }
             }
-            else
-            {
-                // запасной путь: в релизе нет ZIP — точечная замена exe как раньше
-                body = "Copy-Item $new $exe -Force;" +
-                       "Remove-Item $new -ErrorAction SilentlyContinue;";
-            }
+            foreach (var required in new[] {
+                "FLOMASTER.exe", "ocio/config.ocio", "ocio/configs/ACES 1.3.ocio",
+                "ocio/configs/ACES 2.0 Studio.ocio"
+            })
+                if (!files.Contains(required)) throw new InvalidDataException("Missing package file: " + required);
+            if (requiredLuts.Count == 0 || !requiredLuts.IsSubsetOf(files))
+                throw new InvalidDataException("Missing OCIO LUTs.");
+            return digest;
+        }
 
-            var script =
-                "$exe=" + Ps(exePath) + ";" +
-                "$zip=" + Ps(downloadedPath) + ";" +
-                "$new=" + Ps(downloadedPath) + ";" +
-                "Get-Process FLOMASTER -ErrorAction SilentlyContinue | Stop-Process -Force;" +
-                "Start-Sleep 2;" +
-                body +
-                "explorer.exe $exe";
+        public static void ApplyDownloadedUpdate(string downloadedPath, string exePath) =>
+            StartVerifiedUpdate(downloadedPath, exePath, ValidateBundle(downloadedPath));
+
+        internal static void StartVerifiedUpdate(string downloadedPath, string exePath, string digest)
+        {
+            using var resource = typeof(UpdateService).Assembly.GetManifestResourceStream("FlomasterUpdate.ps1")
+                ?? throw new IOException("Missing update component.");
+            using var reader = new StreamReader(resource);
+            var script = reader.ReadToEnd() + "\n" +
+                "$ErrorActionPreference='Stop'\ntry {\n" +
+                $"Invoke-FlomasterBundleUpdate -Archive {Ps(downloadedPath)} -Executable {Ps(exePath)} " +
+                $"-Digest '{digest}' -LauncherId {Environment.ProcessId}\n" +
+                "} catch { Add-Type -AssemblyName System.Windows.Forms; " +
+                "[void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'FLOMASTER update'); exit 1 }\n" +
+                $"& \"$env:WINDIR\\explorer.exe\" {Ps(exePath)}\n";
             var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
-
-            var psi = new ProcessStartInfo("powershell",
-                "-NoProfile -ExecutionPolicy Bypass -EncodedCommand " + encoded)
+            var shell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+            using var helper = Process.Start(new ProcessStartInfo(shell,
+                "-NoProfile -NonInteractive -EncodedCommand " + encoded)
             {
+                WorkingDirectory = Environment.SystemDirectory,
                 Verb = "runas",
                 UseShellExecute = true,
-                CreateNoWindow = true
-            };
-            Process.Start(psi);
+                WindowStyle = ProcessWindowStyle.Hidden
+            }) ?? throw new InvalidOperationException("Failed to start update helper.");
         }
 
         /// <summary>PS-одинарные кавычки: пути с пробелами/кириллицей/апострофами не рвут скрипт.</summary>

@@ -24,7 +24,12 @@ namespace FLOMASTER.Controls
         public double HorizontalInset
         {
             get => BarHost.Padding.Left;
-            set => BarHost.Padding = new Thickness(value, BarHost.Padding.Top, value, BarHost.Padding.Bottom);
+            set
+            {
+                if (BarHost.Padding.Left == value && BarHost.Padding.Right == value) return;
+                BarHost.Padding = new Thickness(value, BarHost.Padding.Top, value, BarHost.Padding.Bottom);
+                QueueScale();
+            }
         }
         public event EventHandler? TrayMinimizeRequested;
 
@@ -50,7 +55,22 @@ namespace FLOMASTER.Controls
 
         private void Vm_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(MainViewModel.StatusBarScale)) ApplyScale();
+            if (e.PropertyName is nameof(MainViewModel.StatusBarScale) or nameof(MainViewModel.StatusText)
+                or nameof(MainViewModel.SelectedTheme) or nameof(MainViewModel.CurrentOcioName)
+                or nameof(MainViewModel.UpdateActive) or nameof(MainViewModel.SyncPendingVisible))
+                QueueScale();
+        }
+
+        private bool _scaleQueued;
+        private void QueueScale()
+        {
+            if (_scaleQueued) return;
+            _scaleQueued = true;
+            Dispatcher.InvokeAsync(() =>
+            {
+                _scaleQueued = false;
+                if (IsLoaded) ApplyScale();
+            }, System.Windows.Threading.DispatcherPriority.Loaded);
         }
 
         /// <summary>Эффективный масштаб = min(настройка, вместить в ширину бара).</summary>
@@ -65,7 +85,8 @@ namespace FLOMASTER.Controls
             BarContent.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             var natural = BarContent.DesiredSize.Width;
             if (natural <= 0) return;
-            var eff = Math.Min(s, avail / natural);
+            // Запас для округления границ при дробном масштабе WPF.
+            var eff = Math.Min(s, Math.Max(1, avail - 4) / natural);
             BarContent.LayoutTransform = eff > 0.001 ? new ScaleTransform(eff, eff) : null;
         }
 

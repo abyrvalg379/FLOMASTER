@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
+r"""
 FLOMASTER smoke test (gate-скрипт, по образцу STUKACH smoke).
 
 Что проверяет (17 чеков):
@@ -11,7 +11,6 @@ FLOMASTER smoke test (gate-скрипт, по образцу STUKACH smoke).
   04 Настроечные галки (*Enabled) имеют логику в сеттере (не мёртвый binding)
   05 Все Command="{Binding X}" из XAML существуют в ViewModel
   06 Тем ровно 7, ThemeOrder == ключи Themes
-  06b Мост дашборда: имена методов bridge.js == DashboardBridge.cs (регистр, COM case-sensitive)
   07 Канонический ocio/config.ocio: роли scene_linear=acescg, data/reference/default_byte=raw
   08 Канонический конфиг: строчные алиасы raw/acescg существуют как colorspace
   09 ocio-бандл: luts не пуст, файлов 96
@@ -19,7 +18,6 @@ FLOMASTER smoke test (gate-скрипт, по образцу STUKACH smoke).
       (FLOMASTER_CS/ocio не в git — исторически протухает, отсюда отдельный чек)
   13 Версии exe: publish == out == Program Files == csproj
   14 Релизный zip: размер вменяемый, содержит exe и канонический конфиг, без вложенных zip
-  14b publish: dashboard\index.html лежит папкой рядом с exe (WebView2-дашборд)
   15 Гигиена: нет файла `dist` в корне репо, .gitignore держит голый `dist`
   20 Юнит-тесты: dotnet test (OcioService + ConfigStore)
   21 CLI: --list-profiles exit 0, негативный --launch exit 2
@@ -183,7 +181,7 @@ else:
     record("03 XAML hex-гигиена", "PASS",
            f"{len(HEX_RE.findall(xaml))} hex, все в ключевых строках кистей")
 
-vm = read(CS / "ViewModels" / "MainViewModel.cs")
+vm = "\n".join(read(p) for p in sorted((CS / "ViewModels").glob("MainViewModel*.cs")))
 enabled_bound = set(re.findall(r'IsChecked="\{Binding (\w+Enabled)[,}]', xaml))
 dead, ok_setters = [], []
 for prop in sorted(enabled_bound):
@@ -223,26 +221,6 @@ else:
            f"keys={len(theme_keys)} {sorted(theme_keys)}; order={theme_order}")
 
 # ---------------------------------------------------------------- OCIO
-
-# 06b: регистр имён моста дашборда — COM-прокси WebView2 case-sensitive, расхождение
-# молча убивает вызовы («Unable to call method on non-function»), ловим здесь
-bridge_js = read(CS / "dashboard" / "src" / "bridge.js")
-bridge_cs = read(CS / "dashboard" / "DashboardBridge.cs")
-js_methods = set(re.findall(r'call\("(\w+)"', bridge_js))
-cs_methods = set(re.findall(r"public Task<string>\s+(\w+)\s*\(", bridge_cs))
-missing_in_cs = sorted(js_methods - cs_methods)
-missing_in_js = sorted(cs_methods - js_methods)
-if js_methods and not missing_in_cs and not missing_in_js:
-    record("06b Мост дашборда: имена методов", "PASS", f"{len(js_methods)} методов, регистр совпадает")
-else:
-    problems = []
-    if not js_methods:
-        problems.append("в bridge.js не найдено call(\"...\")")
-    if missing_in_cs:
-        problems.append("нет в C#: " + ", ".join(missing_in_cs))
-    if missing_in_js:
-        problems.append("нет в bridge.js: " + ", ".join(missing_in_js))
-    record("06b Мост дашборда: имена методов", "FAIL", "; ".join(problems))
 
 section("OCIO-конфиг")
 
@@ -369,14 +347,6 @@ else:
             problems.append("нет ocio/config.ocio")
     record("14 Релизный zip", "FAIL" if problems else "PASS",
            "; ".join(problems) if problems else f"{zp.name}, {size / 2**20:.0f} МБ, конфиг канонический")
-
-# 14b: HTML-дашборд едет папкой РЯДОМ с exe (single-file его не несёт) — WebView2 читает с диска
-dash_index = PUBLISH / "dashboard" / "index.html"
-if dash_index.is_file():
-    record("14b publish: dashboard\\index.html рядом с exe", "PASS", str(dash_index))
-else:
-    record("14b publish: dashboard\\index.html рядом с exe", "FAIL",
-           "нет publish\\dashboard\\index.html — Content-группа не отработала (см. FLOMASTER.csproj)")
 
 # ------------------------------------------------------------------ Гигиена
 

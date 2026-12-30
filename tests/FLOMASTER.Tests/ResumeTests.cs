@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 using System;
 using System.Collections.Generic;
 using FLOMASTER.Models;
@@ -33,7 +33,7 @@ namespace FLOMASTER.Tests
 
         private sealed class FakeLaunchService : ILaunchService
         {
-            public string? Launch(string exePath, string presetName, OcioConfig ocio, Dictionary<string, string> roleOverrides, string args, string env = "", bool nukeInject = true, string? workingDir = null) => null;
+            public string? Launch(string exePath, string presetName, OcioConfig ocio, Dictionary<string, string> roleOverrides, string args, string env = "", bool nukeInject = true, string? workingDir = null, FileLaunchContext? context = null) => null;
         }
 
         private static (MainViewModel vm, FakeConfigStore store) Build()
@@ -48,6 +48,22 @@ namespace FLOMASTER.Tests
 
             var vm = new MainViewModel(store, new FakeOcioService(), new FakeLaunchService());
             return (vm, store);
+        }
+
+        [Fact]
+        public void OpenRecentFile_InvalidExecutableReportsError()
+        {
+            var (_, store) = Build();
+            var ocio = new FakeOcioService();
+            var vm = new MainViewModel(store, ocio, new LaunchService(ocio));
+            var file = System.IO.Path.GetTempFileName();
+            try
+            {
+                vm.SelectedPreset = new Preset { Name = "Invalid", Exe = file };
+                vm.OpenRecentFile(file);
+                Assert.StartsWith("Open error:", vm.StatusText);
+            }
+            finally { System.IO.File.Delete(file); }
         }
 
         [Fact]

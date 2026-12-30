@@ -1,8 +1,9 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using FLOMASTER.Models;
 
@@ -70,6 +71,7 @@ namespace FLOMASTER.Services
             // Тумблер false — старое поведение (env OCIO) как путь отката.
             if (nukeInject && NukeOcioService.IsNukeExe(exePath))
             {
+                psi.EnvironmentVariables.Remove("OCIO");
                 NukeOcioService.Inject(psi, ocioPath, null, ocio.Name);
                 Logger.Log("OCIO", $"Nuke native injection: {ocio.Name} -> {ocioPath} (env OCIO not set)", "info");
                 return;
@@ -246,8 +248,9 @@ namespace FLOMASTER.Services
 
                 // отбрасываем переопределения, ссылающиеся на необъявленные colorspace
                 var applied = new Dictionary<string, string>();
-                foreach (var (role, target) in overrides)
+                foreach (var (role, requested) in overrides)
                 {
+                    var target = ResolveColorSpace(cs, requested) ?? requested;
                     if (!cs.Contains(target))
                     {
                         Logger.Log("OCIO", $"Variant '{presetName}': drop {role} -> '{target}' (colorspace not in config)", "warn");
@@ -300,11 +303,10 @@ namespace FLOMASTER.Services
                 var dir = VariantsDir;
                 Directory.CreateDirectory(dir);
                 var slug = new string(presetName.Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray()).Trim('-');
-                var hashInput = string.Join(";", applied.Select(kv => $"{kv.Key}={kv.Value}")) + "|" + File.GetLastWriteTimeUtc(basePath).Ticks;
-                var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(hashInput)))[..8];
-                var variantPath = Path.Combine(dir, $"{slug}-{hash}.ocio");
                 var content = AbsolutizeSearchPath(string.Join(eol, outLines), Path.GetDirectoryName(Path.GetFullPath(basePath))!);
-                File.WriteAllText(variantPath, content);
+                var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(content)))[..32];
+                var variantPath = Path.Combine(dir, $"{slug}-{hash}.ocio");
+                WriteIfChanged(variantPath, content, touch: true);
                 Logger.Log("OCIO", $"Variant for '{presetName}': {string.Join(", ", applied.Select(kv => $"{kv.Key}->{kv.Value}"))} -> {variantPath}", "info");
                 return variantPath;
             }
@@ -355,12 +357,47 @@ namespace FLOMASTER.Services
             entry.StartsWith("/") || entry.StartsWith("\\") ||
             (entry.Length > 1 && char.IsLetter(entry[0]) && entry[1] == ':');
 
+        internal static void WriteIfChanged(string path, string text, bool touch = false)
+        {
+            var key = System.Security.Cryptography.SHA256.HashData(
+                Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant()));
+            using var mutex = new System.Threading.Mutex(false, "FLOMASTER_OCIO_" + Convert.ToHexString(key));
+            try
+            {
+                if (!mutex.WaitOne(TimeSpan.FromSeconds(5))) throw new IOException("OCIO file busy: " + path);
+            }
+            catch (System.Threading.AbandonedMutexException) { /* Получили блокировку после сбоя другого процесса. */ }
+            try
+            {
+                if (File.Exists(path) && File.ReadAllText(path) == text)
+                {
+                    if (touch) File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+                    return;
+                }
+                var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    File.WriteAllText(tmp, text);
+                    File.Move(tmp, path, overwrite: true);
+                }
+                finally { File.Delete(tmp); }
+            }
+            finally { mutex.ReleaseMutex(); }
+        }
+
+        internal static string? ResolveColorSpace(HashSet<string> names, string requested)
+        {
+            if (names.Contains(requested)) return requested;
+            // Blender 5.x использует ACEScg, а ACES 1.2 — acescg.
+            var matches = names.Where(n => string.Equals(n, requested, StringComparison.OrdinalIgnoreCase))
+                .Take(2).ToArray();
+            return matches.Length == 1 ? matches[0] : null;
+        }
+
         private static string VariantsDir => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FLOMASTER", "variants");
 
-        /// <summary>Чистка вариантов: файл-вариант — эфемерный артефакт запуска (живёт, пока
-        /// жив процесс DCC). Старше maxAge — мусор: hash включает mtime базового конфига,
-        /// после каждого апдейта конфига старые варианты никому не нужны. dir — для тестов.</summary>
+        /// <summary>Удаляет варианты, которые не использовались дольше maxAge. Время файла обновляется при запуске.</summary>
         public static void PruneVariants(TimeSpan maxAge, string? dir = null)
         {
             try

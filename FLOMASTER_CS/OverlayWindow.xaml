@@ -617,7 +617,7 @@
                                         <ContextMenu Opened="AppTileMenu_Opened"/>
                                     </Button.ContextMenu>
                                     <Grid>
-                                        <StackPanel Orientation="Horizontal">
+                                        <DockPanel>
                                             <Image Source="{Binding Icon}"
                                                    RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center">
                                                 <Image.Style>
@@ -633,43 +633,52 @@
                                                     </Style>
                                                 </Image.Style>
                                             </Image>
-                                            <StackPanel Margin="12,0,64,0" VerticalAlignment="Center">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
-                                                               TextTrimming="CharacterEllipsis">
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock">
-                                                                <Setter Property="FontSize" Value="14.5"/>
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding AccordionMode, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                                                                        <Setter Property="FontSize" Value="12.5"/>
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
-                                                    <!-- режим вшитых аргументов (NukeX nukex-флаг) — бейдж, не подпись -->
-                                                    <Border CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource AccentBrush}"
-                                                            Padding="5,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                                                        <Border.Style>
-                                                            <Style TargetType="Border">
-                                                                <Setter Property="Visibility" Value="Visible"/>
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding Badge}" Value="">
-                                                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </Border.Style>
-                                                        <TextBlock Text="{Binding Badge}" FontSize="9" FontFamily="Consolas"
-                                                                   Foreground="{DynamicResource AccentBrush}"/>
-                                                    </Border>
-                                                </StackPanel>
+                                            <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="FontSize" Value="14.5"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding AccordionMode, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                                    <Setter Property="FontSize" Value="12.5"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <!-- режим вшитых аргументов (NukeX nukex-флаг) — бейдж, не подпись -->
+                                                <Border CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource AccentBrush}"
+                                                        Padding="5,1" Margin="0,3,0,0" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Badge}" Value="">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                    <TextBlock Text="{Binding Badge}" TextTrimming="CharacterEllipsis" FontSize="9" FontFamily="Consolas"
+                                                               Foreground="{DynamicResource AccentBrush}"/>
+                                                </Border>
                                                 <TextBlock Text="{Binding Subtitle}" FontSize="10"
                                                            Foreground="{DynamicResource DimBrush}"
-                                                           TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+                                                           TextTrimming="CharacterEllipsis" Margin="0,3,0,0">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Badge}" Value="">
+                                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
                                             </StackPanel>
-                                        </StackPanel>
+                                        </DockPanel>
                                         <!-- hover-действия: запуск / аргументы / удалить -->
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                     Visibility="Collapsed">
@@ -949,6 +958,9 @@
                             <TextBlock x:Name="RecentSection" Text="RECENT FILES" Foreground="{DynamicResource TextBrush}"
                                        FontSize="14" FontWeight="SemiBold"/>
                         </StackPanel>
+                        <Button Content="Clean" Style="{StaticResource MiniButtonStyle}" Width="58"
+                                HorizontalAlignment="Right" Margin="0,0,66,0" ToolTip="Check availability and remove offline entries"
+                                Command="{Binding CleanRecentCommand}"/>
                         <Button Content="Clear" Style="{StaticResource MiniButtonStyle}" Width="64"
                                 HorizontalAlignment="Right"
                                 Command="{Binding ClearRecentCommand}" ToolTip="Clear recent files"/>

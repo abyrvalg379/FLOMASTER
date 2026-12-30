@@ -13,16 +13,18 @@ namespace FLOMASTER
     /// </summary>
     public class UiController
     {
+        private readonly ProcessTracker _tracker;
         private readonly MainViewModel _vm;
         private MainWindow? _window;
-        // текущий дашборд: OverlayWindow (classic) либо DashboardWindow (HTML, beta) — по Config
+        // текущий дашборд: OverlayWindow (классический WPF; HTML-бета на WebView2 заморожена и выпилена)
         private Window? _overlay;
         // последняя форма OverlayWindow (компакт/дашборд) — трей/хоткей открывают «в последнем виде»
         private bool _overlayCompact;
 
-        public UiController(MainViewModel vm)
+        public UiController(MainViewModel vm, ProcessTracker tracker)
         {
             _vm = vm;
+            _tracker = tracker;
             _overlayCompact = !_vm.StartupDashboard; // старт по рульке: компакт по умолчанию
             _vm.PropertyChanged += (_, e) =>
             {
@@ -117,6 +119,7 @@ namespace FLOMASTER
         {
             if (_overlay != null)
             {
+                if (!_overlay.IsVisible) { ShowOverlay(); return; }
                 if (_overlay.WindowState == WindowState.Minimized)
                 {
                     _overlay.WindowState = WindowState.Normal;
@@ -135,10 +138,24 @@ namespace FLOMASTER
             Logger.Log("Hotkey", "Overlay opened", "info");
         }
 
+        private void MonitorVisibility(Window window)
+        {
+            void Update() => _tracker.SetDashboardVisible(window.IsVisible && window.WindowState != WindowState.Minimized);
+            window.IsVisibleChanged += (_, _) => Update();
+            window.StateChanged += (_, _) => Update();
+            window.Closed += (_, _) =>
+            {
+                _tracker.SetDashboardVisible(false);
+                _overlay = null;
+            };
+        }
+
         private void ShowOverlay()
         {
             if (_overlay != null)
             {
+                if (!_overlay.IsVisible) _overlay.Show();
+                if (_overlay.WindowState == WindowState.Minimized) _overlay.WindowState = WindowState.Normal;
                 _overlay.Activate();
                 return;
             }
@@ -149,44 +166,23 @@ namespace FLOMASTER
             if (!string.IsNullOrEmpty(saved))
                 preferred = WinForms.Screen.AllScreens.FirstOrDefault(s => s.DeviceName == saved);
 
-            if (_vm.DashboardHtmlEnabled)
+            // форма: компакт/дашборд по памяти; legacy — всегда дашборд (старый мир)
+            bool startCompact = !_vm.ClassicWidgetEnabled && _overlayCompact;
+            var overlay = new OverlayWindow(_vm, _window, _tracker, preferred, this, startCompact);
+            overlay.Topmost = startCompact ? _vm.TopMostEnabled : _vm.OverlayTopmost;
+            overlay.Closing += (_, _) =>
             {
-                var dash = new Dashboard.DashboardWindow(_vm, new ProcessTracker(() => _vm.Presets), preferred, this);
-                dash.Topmost = _vm.OverlayTopmost;
-                dash.Closing += (_, _) =>
+                try
                 {
-                    try
-                    {
-                        _vm.OverlayScreenDeviceName = WinForms.Screen.FromHandle(
-                            new System.Windows.Interop.WindowInteropHelper(dash).Handle).DeviceName;
-                    }
-                    catch { }
-                };
-                dash.Closed += (_, _) => _overlay = null;
-                _overlay = dash;
-                dash.Show();
-                dash.Activate();
-            }
-            else
-            {
-                // форма: новый мир — компакт/дашборд по памяти; legacy — всегда дашборд (старый мир)
-                bool startCompact = !_vm.ClassicWidgetEnabled && _overlayCompact;
-                var overlay = new OverlayWindow(_vm, _window, preferred, this, startCompact);
-                overlay.Topmost = startCompact ? _vm.TopMostEnabled : _vm.OverlayTopmost;
-                overlay.Closing += (_, _) =>
-                {
-                    try
-                    {
-                        _vm.OverlayScreenDeviceName = WinForms.Screen.FromHandle(
-                            new System.Windows.Interop.WindowInteropHelper(overlay).Handle).DeviceName;
-                    }
-                    catch { }
-                };
-                overlay.Closed += (_, _) => _overlay = null;
-                _overlay = overlay;
-                overlay.Show();
-                overlay.Activate();
-            }
+                    _vm.OverlayScreenDeviceName = WinForms.Screen.FromHandle(
+                        new System.Windows.Interop.WindowInteropHelper(overlay).Handle).DeviceName;
+                }
+                catch { }
+            };
+            MonitorVisibility(overlay);
+            _overlay = overlay;
+            overlay.Show();
+            overlay.Activate();
             CheckSync();
         }
 

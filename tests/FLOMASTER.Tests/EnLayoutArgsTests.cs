@@ -32,7 +32,7 @@ namespace FLOMASTER.Tests
 
         private sealed class FakeLaunchService : ILaunchService
         {
-            public string? Launch(string exePath, string presetName, OcioConfig ocio, Dictionary<string, string> roleOverrides, string args, string env = "", bool nukeInject = true, string? workingDir = null) => null;
+            public string? Launch(string exePath, string presetName, OcioConfig ocio, Dictionary<string, string> roleOverrides, string args, string env = "", bool nukeInject = true, string? workingDir = null, FileLaunchContext? context = null) => null;
         }
 
         private static MainViewModel BuildVm(Action<Config> mutate)

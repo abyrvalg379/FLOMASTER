@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -10,31 +10,19 @@
     <ApplicationIcon>Resources\flomaster.ico</ApplicationIcon>
     <AssemblyTitle>FLOMASTER</AssemblyTitle>
     <AssemblyDescription>OCIO Launcher for DCC Applications</AssemblyDescription>
-    <AssemblyVersion>2.9.4.0</AssemblyVersion>
-    <FileVersion>2.9.4.0</FileVersion>
+    <AssemblyVersion>2.9.8.0</AssemblyVersion>
+    <FileVersion>2.9.8.0</FileVersion>
     <Company>FLOMASTER</Company>
     <Product>FLOMASTER OCIO Launcher</Product>
   </PropertyGroup>
 
   <ItemGroup>
     <Resource Include="Resources\flomaster.ico" />
+    <EmbeddedResource Include="Resources\FlomasterUpdate.ps1" LogicalName="FlomasterUpdate.ps1" />
+    <EmbeddedResource Include="Resources\flomaster_painter_ocio.py" LogicalName="flomaster_painter_ocio.py" />
     <!-- Фоновый сторож раскладки (опция «Auto EN keyboard layout»): вшит в exe,
          извлекается EnLayoutService в %LOCALAPPDATA%. Пересборка — tools\DccEnLayout\build.ps1. -->
     <Resource Include="Resources\DccEnLayout.exe" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <!-- HTML-дашборд (WebView2) едет ПАПКОЙ рядом с exe: single-file бандл его не несёт,
-         хост читает файлы с диска через виртуальный хост (см. DashboardWindow).
-         C#-исходники окна/моста исключены: на Windows Dashboard\ (C#) и dashboard\ (HTML) —
-         один каталог, а glob регистронезависим — без Exclude он съел бы Page-компиляцию
-         (partial не генерится) и увёз бы .cs в publish -->
-    <Content Include="dashboard\**\*" Exclude="dashboard\**\*.xaml;dashboard\**\*.xaml.cs;dashboard\**\*.cs"
-             CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
   </ItemGroup>
 
 </Project>

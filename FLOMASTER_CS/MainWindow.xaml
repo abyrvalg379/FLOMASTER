@@ -317,6 +317,9 @@
                 </ComboBox.ItemTemplate>
             </ComboBox>
 
+            <TextBlock Text="{Binding SelectedLaunchInfo}" ToolTip="{Binding SelectedLaunchInfo}"
+                       Foreground="{DynamicResource DimBrush}" FontSize="10" MaxHeight="32"
+                       TextTrimming="CharacterEllipsis" Margin="0,0,0,4"/>
             <!-- OCIO Config -->
             <TextBlock Text="OCIO CONFIG" Foreground="{DynamicResource DimBrush}" FontSize="10" FontWeight="SemiBold"
                        Margin="0,0,0,6" FontFamily="Segoe UI"/>
@@ -549,13 +552,17 @@
                     <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="1" CornerRadius="4" Padding="6">
                         <StackPanel>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="Clean" Command="{Binding CleanRecentCommand}" Style="{StaticResource BtnStyle}"
+                                    Width="54" Height="22" FontSize="10" Margin="0,0,6,4" ToolTip="Check availability and remove offline entries"/>
                             <Button Content="Clear" Style="{StaticResource BtnStyle}" Width="50" Height="22" FontSize="10"
                                     Command="{Binding ClearRecentCommand}" HorizontalAlignment="Right" Margin="0,0,0,4"/>
+                            </StackPanel>
                             <ListBox Name="RecentList" ItemsSource="{Binding RecentFiles}" MaxHeight="150"
                                      Background="Transparent" BorderThickness="0">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding Path}" Foreground="{DynamicResource TextBrush}" FontSize="11"
+                                        <TextBlock Text="{Binding DisplayPath}" Foreground="{DynamicResource TextBrush}" FontSize="11"
                                                    Cursor="Hand" Padding="2,1" ToolTip="{Binding LastOpened}"/>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>

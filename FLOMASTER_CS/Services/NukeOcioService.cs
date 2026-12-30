@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
@@ -10,8 +10,7 @@ namespace FLOMASTER.Services
     ///
     /// Env OCIO для Nuke лочит колор-менеджмент: конфиг не виден/не переключается нативно.
     /// Вместо этого при запуске Nuke-пресета с конфигом FLOMASTER пишется plugin-скрипт
-    /// %APPDATA%\FLOMASTER\nuke\flomaster_ocio_init.py (перезаписывается каждый запуск,
-    /// идемпотентно) и каталог добавляется в NUKE_PATH дочернего процесса (append).
+    /// в каталоге, зависящем от содержимого конфига и скрипта. В NUKE_PATH добавляется только этот каталог.
     /// Скрипт ставит конфиг как project config (root knobs customOCIOConfigPath + colorManagement)
     /// — конфиг виден в Preferences → Color Management нативно, colorspaces доступны в нодах,
     /// переключение внутри сессии не залочено. Стёртый файл = чистый старт Nuke (guard).
@@ -35,7 +34,7 @@ namespace FLOMASTER.Services
         /// прочие .py как плагины НЕ грузятся (проверено на Nuke 17.1v2, 07.12).</summary>
         public const string InitScriptName = "init.py";
 
-        /// <summary>Копия под именем из задания mimo_task_nuke_ocio (содержимое то же).</summary>
+        /// <summary>Имя копии bootstrap-скрипта (содержимое то же, что у init.py).</summary>
         public const string ScriptCopyName = "flomaster_ocio_init.py";
 
         public static string InitScriptPath => Path.Combine(InjectDir, InitScriptName);
@@ -98,14 +97,8 @@ namespace FLOMASTER.Services
             var path = scriptPath ?? InitScriptPath;
             var dir = Path.GetDirectoryName(path)!;
             Directory.CreateDirectory(dir);
-            WriteIfChanged(path, text);
-            WriteIfChanged(Path.Combine(dir, ScriptCopyName), text);
-        }
-
-        private static void WriteIfChanged(string path, string text)
-        {
-            if (File.Exists(path) && File.ReadAllText(path) == text) return;
-            File.WriteAllText(path, text);
+            OcioService.WriteIfChanged(path, text);
+            OcioService.WriteIfChanged(Path.Combine(dir, ScriptCopyName), text);
         }
 
         /// <summary>Именованная копия конфига для инжекта: &lt;injectDir&gt;\configs\&lt;имя конфига&gt;.ocio.
@@ -118,18 +111,8 @@ namespace FLOMASTER.Services
         {
             try
             {
-                var dir = injectDir ?? InjectDir;
-                var baseName = string.IsNullOrWhiteSpace(configName)
-                    ? Path.GetFileNameWithoutExtension(sourcePath)
-                    : configName!;
-                var target = Path.Combine(dir, "configs", SanitizeFileName(baseName) + ".ocio");
                 if (!File.Exists(sourcePath)) return sourcePath;
-                var text = File.ReadAllText(sourcePath);
-                var content = OcioService.AbsolutizeSearchPath(
-                    text, Path.GetDirectoryName(Path.GetFullPath(sourcePath))!);
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                WriteIfChanged(target, content);
-                return target;
+                return WriteConfig(injectDir ?? InjectDir, sourcePath, configName, ReadConfig(sourcePath));
             }
             catch (Exception)
             {
@@ -139,6 +122,19 @@ namespace FLOMASTER.Services
 
         /// <summary>Имя файла от имени конфига: пробелы и точки сохраняются («ACES 1.2»),
         /// запрещённые символы Windows заменяются на '_'.</summary>
+        private static string ReadConfig(string sourcePath) =>
+            OcioService.AbsolutizeSearchPath(File.ReadAllText(sourcePath),
+                Path.GetDirectoryName(Path.GetFullPath(sourcePath))!);
+
+        private static string WriteConfig(string dir, string sourcePath, string? name, string content)
+        {
+            var label = string.IsNullOrWhiteSpace(name) ? Path.GetFileNameWithoutExtension(sourcePath) : name;
+            var target = Path.Combine(dir, "configs", SanitizeFileName(label) + ".ocio");
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            OcioService.WriteIfChanged(target, content);
+            return target;
+        }
+
         private static string SanitizeFileName(string name)
         {
             var invalid = Path.GetInvalidFileNameChars();
@@ -156,17 +152,28 @@ namespace FLOMASTER.Services
         /// injectDir инжектится в тестах.</summary>
         public static void Inject(ProcessStartInfo psi, string configPath, string? injectDir = null, string? configName = null)
         {
-            var dir = injectDir ?? InjectDir;
-            var namedPath = PrepareNamedConfig(configPath, configName, dir);
+            var root = injectDir ?? InjectDir;
+            var content = File.Exists(configPath) ? ReadConfig(configPath) : null;
+            // Хэшируем тот же снимок, который записываем. Параллельные запуски не меняют чужой init.py.
+            var key = GenerateInitScript(configPath, configName) + "\0" + configName + "\0" +
+                (content == null ? "missing" : "data:" + content);
+            var id = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..32];
+            var dir = Path.Combine(root, id);
+            var namedPath = content == null ? configPath : WriteConfig(dir, configPath, configName, content);
             EnsureInitScript(namedPath, Path.Combine(dir, InitScriptName), configName);
-            var current = psi.EnvironmentVariables.ContainsKey("NUKE_PATH") ? psi.EnvironmentVariables["NUKE_PATH"] : null;
-            if (string.IsNullOrEmpty(current))
-                psi.EnvironmentVariables["NUKE_PATH"] = dir;
-            else if (!ContainsDir(current, dir))
-                psi.EnvironmentVariables["NUKE_PATH"] = current.TrimEnd(';') + ";" + dir;
+            psi.Environment.TryGetValue("NUKE_PATH", out var current);
+            var paths = (current ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries);
+            var keep = new System.Collections.Generic.List<string>();
+            foreach (var path in paths)
+            {
+                var entry = path.Trim().TrimEnd('\\', '/');
+                if (string.Equals(entry, root, StringComparison.OrdinalIgnoreCase) ||
+                    (string.Equals(Path.GetDirectoryName(entry), root, StringComparison.OrdinalIgnoreCase) &&
+                     System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(entry), "^[0-9A-Fa-f]{32}$"))) continue;
+                keep.Add(path);
+            }
+            keep.Add(dir);
+            psi.EnvironmentVariables["NUKE_PATH"] = string.Join(";", keep);
         }
-
-        private static bool ContainsDir(string pathList, string dir) =>
-            Array.Exists(pathList.Split(';'), p => string.Equals(p.Trim(), dir, StringComparison.OrdinalIgnoreCase));
     }
 }

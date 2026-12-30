@@ -68,6 +68,7 @@ namespace FLOMASTER.Services
                     }
                     _vm.SelectedPreset = preset;
                     _vm.LaunchCommand.Execute(null);
+                    if (!_vm.LastLaunchSucceeded) _showUi();
                 };
             }
 
@@ -83,7 +84,7 @@ namespace FLOMASTER.Services
                     var item = menu.Items.Add(profile.Name);
                     item.Click += (_, _) =>
                     {
-                        _vm.ApplyProfile(profile);
+                        if (!_vm.TryApplyProfile(profile)) { _showUi(); return; }
                         var exe = _vm.SelectedPreset?.Exe;
                         if (string.IsNullOrEmpty(exe) || !File.Exists(exe))
                         {
@@ -91,6 +92,7 @@ namespace FLOMASTER.Services
                             return;
                         }
                         _vm.LaunchCommand.Execute(null);
+                        if (!_vm.LastLaunchSucceeded) _showUi();
                     };
                 }
             }

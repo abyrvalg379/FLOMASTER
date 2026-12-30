@@ -20,7 +20,7 @@ namespace FLOMASTER.Tests
         [InlineData(@"E:\work\tex.spp", "Substance 3D Painter")]
         [InlineData(@"E:\work\scene.blend", "Blender 5.2")]
         [InlineData(@"E:\work\shot.hip", "Houdini 20.5")]
-        [InlineData(@"E:\work\shot.hipl", "Houdini 20.5")]
+        [InlineData(@"E:\work\shot.hiplc", "Houdini 20.5")]
         [InlineData(@"E:\work\comp.nk", null)]  // Nuke-пресета нет — маршрута нет
         [InlineData(@"E:\work\model.max", null)] // неизвестное расширение
         public void FindPresetForExtension_RoutesByFamily(string file, string expectedName)
@@ -28,6 +28,16 @@ namespace FLOMASTER.Tests
             var found = MainViewModel.FindPresetForExtension(Presets, file);
             if (expectedName == null) Assert.Null(found);
             else Assert.Equal(expectedName, found.Name);
+        }
+
+        [Theory]
+        [InlineData(".hiplc")]
+        [InlineData(".HIPLC")]
+        [InlineData(".hipnc")]
+        public void HoudiniFormatsAreIndexedAndRouted(string ext)
+        {
+            Assert.Contains(FLOMASTER.Services.UiHelper.ProjectFileExtensions, x => x == ext.ToLowerInvariant());
+            Assert.Equal("Houdini 20.5", MainViewModel.FindPresetForExtension(Presets, "scene" + ext).Name);
         }
 
         [Fact]

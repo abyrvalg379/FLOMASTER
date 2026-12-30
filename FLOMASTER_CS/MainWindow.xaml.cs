@@ -162,9 +162,9 @@ namespace FLOMASTER
             {
                 recentList.SelectionChanged += (s, e) =>
                 {
-                    if (recentList.SelectedItem is string file)
+                    if (recentList.SelectedItem is FLOMASTER.Models.RecentEntry entry)
                     {
-                        _viewModel.OpenRecentFile(file);
+                        _viewModel.OpenRecentFile(entry.Path);
                         recentList.SelectedIndex = -1; // deselect
                     }
                 };

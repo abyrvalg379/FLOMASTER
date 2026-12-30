@@ -16,7 +16,7 @@ namespace FLOMASTER.Services
         // Только родные форматы DCC. .fbx/.obj/.stl — обмен/выпечка, НЕ проекты (решение юзера;
         // «STL» бывает именем проекта, а не форматом — не повторить эту путаницу).
         public static readonly string[] ProjectFileExtensions =
-            { ".blend", ".spp", ".ma", ".mb", ".hip", ".hipl", ".hipnc", ".nk" };
+            { ".blend", ".spp", ".ma", ".mb", ".hip", ".hiplc", ".hipnc", ".nk" };
 
         /// <summary>Pinned-first: закреплённые сверху (в порядке pin-списка), остальные — в исходном порядке.</summary>
         public static List<string> PinnedFirst(IEnumerable<string> files, IEnumerable<string> pins)

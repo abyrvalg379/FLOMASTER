@@ -307,6 +307,10 @@
                         <TextBlock Text="LAUNCH" Style="{StaticResource DlgHeader}"/>
                         <CheckBox Style="{StaticResource DlgCheck}" Content="Preflight checks before opening a file" IsChecked="{Binding PreflightEnabled}"
                                   ToolTip="Warns in the status bar before the DCC starts: project root unreachable (dropped NAS), almost full disk, missing OCIO file. Warning only — the launch continues"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="Check OCIO compatibility before launch" IsChecked="{Binding OcioCompatEnabled}"
+                                  ToolTip="Warns before the DCC starts when the selected config needs a newer OpenColorIO than the app ships. The launch is cancelled unless you agree to use the bundled ACES 1.2 for this launch only"/>
+                        <CheckBox Style="{StaticResource DlgCheck}" Content="Offer switching Legacy Painter projects to OCIO" IsChecked="{Binding PainterOcioOfferEnabled}"
+                                  ToolTip="When a Legacy .spp opens with an OCIO config selected, Painter asks whether to switch the project to OpenColorIO. Nothing is saved automatically"/>
                         <TextBlock Text="POWER" Style="{StaticResource DlgHeader}"/>
                         <CheckBox Style="{StaticResource DlgCheck}" Content="High performance power plan while DCC runs" IsChecked="{Binding PowerBoostEnabled}"
                                   ToolTip="Switches Windows to the High Performance power plan while any DCC (from your presets) is running — no throttling during renders and sims. The previous plan is restored when the last DCC closes"/>
@@ -370,10 +374,6 @@
                         <CheckBox Style="{StaticResource DlgCheck}" Content="Adaptive dashboard layout"
                                   IsChecked="{Binding AdaptiveLayoutEnabled}"
                                   ToolTip="Columns reflow 3 → 2 → 1 with window width"/>
-                        <TextBlock Text="DASHBOARD" Style="{StaticResource DlgHeader}"/>
-                        <CheckBox Style="{StaticResource DlgCheck}" Content="HTML dashboard (beta)" IsChecked="{Binding DashboardHtmlEnabled}"
-                                  ToolTip="WebView2 dashboard; Classic stays available as fallback"/>
-                        <TextBlock Style="{StaticResource DlgDim}" Text="Takes effect on next dashboard open. Classic is the default."/>
                     </StackPanel>
                     <!-- ============ 3: APPS & SCANNING ============ -->
                     <StackPanel x:Name="Section3" Visibility="Collapsed">

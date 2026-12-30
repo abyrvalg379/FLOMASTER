@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 using System.Windows;
 using FLOMASTER.Services;
@@ -16,6 +16,7 @@ namespace FLOMASTER
         private TrayService? _tray;
         private HotkeyService? _hotkey;
         private EnLayoutService? _enLayout;
+        private ProcessTracker? _tracker;
         private PowerBoostService? _powerBoost;
         private UiController? _ui;
 
@@ -62,7 +63,16 @@ namespace FLOMASTER
             ThemeManager.LoadCustomTheme();
 
             var ocio = new OcioService();
-            var viewModel = new MainViewModel(new ConfigManager(), ocio, new LaunchService(ocio));
+            MainViewModel viewModel;
+            try { viewModel = new MainViewModel(new ConfigManager(), ocio, new LaunchService(ocio) { Decide = OcioCompatibility.Prompt }); }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+            {
+                Logger.Log("Startup", ex.Message, "error");
+                MessageBox.Show($"Cannot open FLOMASTER settings. Check file access and retry.\n{ex.Message}",
+                    "FLOMASTER", MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown(1);
+                return;
+            }
             // verb проводника «Открыть в FLOMASTER» — восстановить/прибрать по конфигу
             ExplorerIntegrationService.Apply(viewModel.ExplorerIntegration, Environment.ProcessPath ?? "");
             // jumplist таскбара: проекты + профили на ярлыке (кеш ОС, обновляется по мере жизни)
@@ -75,12 +85,13 @@ namespace FLOMASTER
                     ThemeApplier.Apply(viewModel.SelectedTheme);
             };
 
-            _ui = new UiController(viewModel);
+            _tracker = new ProcessTracker(() => viewModel.Presets);
+            _ui = new UiController(viewModel, _tracker);
             _tray = new TrayService(viewModel, () => _ui.ShowUi(), () => _ui.SwitchLauncher());
             _hotkey = new HotkeyService(viewModel, _ui.ToggleDashboard, _ui.ToggleWindow);
             // сторож раскладки живёт независимо от лаунчера — Dispose только отписывает VM
             _enLayout = new EnLayoutService(viewModel);
-            _powerBoost = new PowerBoostService(viewModel);
+            _powerBoost = new PowerBoostService(viewModel, _tracker);
 
             _ui.ShowStartupUi();
         }
@@ -92,6 +103,7 @@ namespace FLOMASTER
             _tray?.Dispose();
             _enLayout?.Dispose();
             _powerBoost?.Dispose();
+            _tracker?.Dispose();
             base.OnExit(e);
         }
 

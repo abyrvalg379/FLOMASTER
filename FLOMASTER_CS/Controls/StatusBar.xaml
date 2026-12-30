@@ -86,7 +86,7 @@
                 <!-- справа: версия + ⚙ + журнал + свернуть в трей -->
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="{Binding VersionLabel}" Foreground="{DynamicResource DimBrush}"
-                               FontSize="11" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                               FontSize="11" VerticalAlignment="Center" Margin="12,0,12,0"/>
                     <!-- иконки: явный FontSize 14, при 11px глифы MDL2 замыливаются в кашу -->
                     <Button Style="{StaticResource SbChip}" Width="36" Height="26" Padding="0,4" Click="Settings_Click"
                             FontFamily="Segoe UI Symbol" FontSize="15" Content="&#x2699;&#xFE0E;" ToolTip="Settings (Ctrl+,)"/>

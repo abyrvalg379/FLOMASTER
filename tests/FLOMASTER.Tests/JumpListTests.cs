@@ -8,6 +8,19 @@ namespace FLOMASTER.Tests
     /// <summary>Jumplist: сборка пунктов (чистая часть сервиса; сам COM-мутаж не юнитится).</summary>
     public class JumpListTests
     {
+        [Theory]
+        [InlineData("Projects", "Test Scene.hip", "--open \"D:\\QA dir\\Test Scene.hip\"")]
+        [InlineData("Profiles", "Render farm", "--launch \"Render farm\"")]
+        public void ShellTask_PreservesTitleCategoryAndCommand(string category, string title, string args)
+        {
+            const string exe = @"C:\Program Files\FLOMASTER\FLOMASTER.exe";
+            var task = JumpListService.CreateTask(exe, category, (title, args));
+            Assert.Equal(title, task.Title);
+            Assert.Equal(category, task.CustomCategory);
+            Assert.Equal(exe, task.ApplicationPath);
+            Assert.Equal(exe, task.IconResourcePath);
+            Assert.Equal(args, task.Arguments);
+        }
         [Fact]
         public void BuildItems_PinnedFirst_RecentDeduped_ProfilesLast()
         {

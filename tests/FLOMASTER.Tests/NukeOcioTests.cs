@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -8,7 +8,7 @@ using Xunit;
 
 namespace FLOMASTER.Tests
 {
-    /// <summary>Nuke — нативная интеграция OCIO вместо env-лока (scope B, задание mimo_task_nuke_ocio).</summary>
+    /// <summary>Nuke — нативная интеграция OCIO вместо env-лока (scope B).</summary>
     public class NukeOcioTests : IDisposable
     {
         private readonly string _dir;
@@ -106,9 +106,10 @@ namespace FLOMASTER.Tests
             NukeOcioService.Inject(psi, configPath, _dir);
 
             Assert.False(psi.EnvironmentVariables.ContainsKey("OCIO")); // env-лока больше нет
-            Assert.Equal(_dir, psi.EnvironmentVariables["NUKE_PATH"]);
-            Assert.True(File.Exists(ScriptPath)); // init.py — рабочий bootstrap Nuke
-            Assert.True(File.Exists(ScriptCopyPath)); // копия под именем из задания
+            var dir = Assert.IsType<string>(psi.EnvironmentVariables["NUKE_PATH"]);
+            Assert.Equal(_dir, Path.GetDirectoryName(dir));
+            Assert.True(File.Exists(Path.Combine(dir, "init.py")));
+            Assert.True(File.Exists(Path.Combine(dir, NukeOcioService.ScriptCopyName)));
         }
 
         [Fact]
@@ -119,7 +120,7 @@ namespace FLOMASTER.Tests
 
             NukeOcioService.Inject(psi, @"C:\ocio\config.ocio", _dir);
 
-            Assert.Equal(@"D:\pipe\nuke;" + _dir, psi.EnvironmentVariables["NUKE_PATH"]);
+            Assert.StartsWith(@"D:\pipe\nuke;" + _dir + Path.DirectorySeparatorChar, psi.EnvironmentVariables["NUKE_PATH"]);
         }
 
         [Fact]
@@ -130,7 +131,11 @@ namespace FLOMASTER.Tests
 
             NukeOcioService.Inject(psi, @"C:\ocio\config.ocio", _dir);
 
-            Assert.Equal(_dir + @";D:\pipe\nuke", psi.EnvironmentVariables["NUKE_PATH"]);
+            var first = Assert.IsType<string>(psi.EnvironmentVariables["NUKE_PATH"]);
+            NukeOcioService.Inject(psi, @"C:\ocio\config.ocio", _dir);
+            Assert.Equal(first, psi.EnvironmentVariables["NUKE_PATH"]);
+            Assert.Equal(2, first.Split(';').Length);
+            Assert.StartsWith(@"D:\pipe\nuke;" + _dir + Path.DirectorySeparatorChar, first);
         }
 
         [Fact]
@@ -255,6 +260,37 @@ namespace FLOMASTER.Tests
         }
 
         [Fact]
+        public void Inject_ConcurrentSameLabelPreservesBothSnapshots()
+        {
+            var a = Path.Combine(_dir, "a.ocio");
+            var b = Path.Combine(_dir, "b.ocio");
+            File.WriteAllText(a, "first");
+            File.WriteAllText(b, "second");
+            var dirs = new string[32];
+            System.Threading.Tasks.Parallel.For(0, dirs.Length, i =>
+            {
+                var psi = new ProcessStartInfo { UseShellExecute = false };
+                psi.EnvironmentVariables.Remove("NUKE_PATH");
+                NukeOcioService.Inject(psi, i % 2 == 0 ? a : b, _dir, "ACES");
+                dirs[i] = Assert.IsType<string>(psi.EnvironmentVariables["NUKE_PATH"]);
+            });
+            Assert.NotEqual(dirs[0], dirs[1]);
+            File.WriteAllText(a, "third");
+            var next = new ProcessStartInfo { UseShellExecute = false };
+            next.EnvironmentVariables["NUKE_PATH"] = dirs[0];
+            NukeOcioService.Inject(next, a, _dir, "ACES");
+            Assert.DoesNotContain(dirs[0], next.EnvironmentVariables["NUKE_PATH"]);
+            for (int i = 0; i < dirs.Length; i++)
+            {
+                Assert.Equal(dirs[i % 2], dirs[i]);
+                var copy = Path.Combine(dirs[i], "configs", "ACES.ocio");
+                Assert.Equal(i % 2 == 0 ? "first" : "second", File.ReadAllText(copy));
+                Assert.Equal(NukeOcioService.GenerateInitScript(copy, "ACES"),
+                    File.ReadAllText(Path.Combine(dirs[i], "init.py")));
+            }
+        }
+
+        [Fact]
         public void Inject_PointsInitScriptAtNamedCopy()
         {
             var src = Path.Combine(_dir, "config.ocio");
@@ -263,8 +299,9 @@ namespace FLOMASTER.Tests
 
             NukeOcioService.Inject(psi, src, _dir, "ACES 1.2");
 
-            var script = File.ReadAllText(Path.Combine(_dir, "init.py"));
-            var expected = Path.Combine(_dir, "configs", "ACES 1.2.ocio").Replace('\\', '/');
+            var dir = Assert.IsType<string>(psi.EnvironmentVariables["NUKE_PATH"]);
+            var script = File.ReadAllText(Path.Combine(dir, "init.py"));
+            var expected = Path.Combine(dir, "configs", "ACES 1.2.ocio").Replace('\\', '/');
             Assert.Contains(expected, script); // путь в скрипте = именованная копия
             Assert.Contains("# config: ACES 1.2", script);
         }
