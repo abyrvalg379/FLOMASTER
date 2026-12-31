@@ -167,16 +167,16 @@ namespace FLOMASTER.Tests
         public void VersionGroupKey_MidNameSegment_OwnerConvention()
         {
             // конвенция владельца: версия в середине имени, юзер-суффикс после
-            Assert.Equal("ovfx_w03_roto_mkovalev.nk", UiHelper.VersionGroupKey("ovfx_w03_roto_v008_mkovalev.nk"));
-            Assert.Equal(8, UiHelper.VersionNumber("ovfx_w03_roto_v008_mkovalev.nk"));
+            Assert.Equal("ovfx_w03_roto_usera.nk", UiHelper.VersionGroupKey("ovfx_w03_roto_v008_usera.nk"));
+            Assert.Equal(8, UiHelper.VersionNumber("ovfx_w03_roto_v008_usera.nk"));
             // юзеры одного шота — отдельные группы (стем несёт юзер-суффикс)
             Assert.NotEqual(
-                UiHelper.VersionGroupKey("ovfx_w03_roto_v008_mkovalev.nk"),
-                UiHelper.VersionGroupKey("ovfx_w03_roto_v002_akrasnovitskii.nk"));
+                UiHelper.VersionGroupKey("ovfx_w03_roto_v008_usera.nk"),
+                UiHelper.VersionGroupKey("ovfx_w03_roto_v002_userb.nk"));
             // а версии одного юзера — одна группа
             Assert.Equal(
-                UiHelper.VersionGroupKey("ovfx_w03_roto_v008_mkovalev.nk"),
-                UiHelper.VersionGroupKey("ovfx_w03_roto_v007_mkovalev.nk"));
+                UiHelper.VersionGroupKey("ovfx_w03_roto_v008_usera.nk"),
+                UiHelper.VersionGroupKey("ovfx_w03_roto_v007_usera.nk"));
         }
 
         [Fact]
@@ -195,8 +195,8 @@ namespace FLOMASTER.Tests
             var tail = UiHelper.SplitVersionRuns("name_v012.blend");
             Assert.Equal(("name", "_v012", ".blend"), tail!.Value);
             // конвенция владельца: сегмент в середине, остаток с юзер-суффиксом — третий Run
-            var mid = UiHelper.SplitVersionRuns("ovfx_w03_roto_v008_mkovalev.nk");
-            Assert.Equal(("ovfx_w03_roto", "_v008", "_mkovalev.nk"), mid!.Value);
+            var mid = UiHelper.SplitVersionRuns("ovfx_w03_roto_v008_usera.nk");
+            Assert.Equal(("ovfx_w03_roto", "_v008", "_usera.nk"), mid!.Value);
             Assert.Null(UiHelper.SplitVersionRuns("readme.txt"));
         }
 

@@ -163,7 +163,7 @@ namespace FLOMASTER.Services
         }
 
         /// <summary>Версионный сегмент «_vNNN»: полный сегмент в любом месте имени (конвенция
-        /// владельца: ovfx_w03_roto_v008_mkovalev.nk), ignorecase; за сегментом — разделитель
+        /// владельца: ovfx_w03_roto_v008_usera.nk), ignorecase; за сегментом — разделитель
         /// (_/.) или конец. Хвостовые буквы (shot_v003draft) и v в начале имени (v003_scene) — не версия.</summary>
         private static readonly System.Text.RegularExpressions.Regex VersionSegmentRe =
             new(@"_v(\d+)(?=_|\.|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase
@@ -184,7 +184,7 @@ namespace FLOMASTER.Services
         }
 
         /// <summary>Ключ группы версий: стем без версионного сегмента + расширение, без учёта
-        /// регистра. Разные юзер-суффиксы (_mkovalev/_akrasnovitskii) — разные ключи (группы).</summary>
+        /// регистра. Разные юзер-суффиксы (_usera/_userb) — разные ключи (группы).</summary>
         public static string? VersionGroupKey(string fileName) =>
             ParseVersionedName(fileName)?.Stem.ToLowerInvariant();
 
@@ -194,7 +194,7 @@ namespace FLOMASTER.Services
 
         /// <summary>Три Runs для подсветки версионного сегмента где угодно в имени: head +
         /// сегмент («_vNNN», акцент) + остаток с расширением. name_v012.blend → (name, _v012,
-        /// .blend); ovfx_w03_roto_v008_mkovalev.nk → (ovfx_w03_roto, _v008, _mkovalev.nk).
+        /// .blend); ovfx_w03_roto_v008_usera.nk → (ovfx_w03_roto, _v008, _usera.nk).
         /// null — файла без версии (строка рендерится целиком head'ом).</summary>
         public static (string Head, string Version, string Tail)? SplitVersionRuns(string fileName)
         {

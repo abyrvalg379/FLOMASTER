@@ -221,7 +221,7 @@ namespace FLOMASTER
                 return;
             }
             // подсветка версионного сегмента ГДЕ УГОДНО в имени (не только хвостом):
-            // ovfx_w03_roto_v008_mkovalev.nk → «ovfx_w03_roto» + акцент «_v008» + «_mkovalev.nk»
+            // ovfx_w03_roto_v008_usera.nk → «ovfx_w03_roto» + акцент «_v008» + «_usera.nk»
             var runs = UiHelper.SplitVersionRuns(name);
             if (runs == null)
             {
